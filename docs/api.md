@@ -1,159 +1,71 @@
-# Spesifikasi API Internal: CampusGrow-in
+# API Internal CampusGrow-in
 
-Dokumen ini mendefinisikan kontrak **API internal** (`apps/api`) yang dikonsumsi oleh UI (`apps/web`).
+API ini hanya untuk `apps/web` dan worker internal. MVP memakai data seed dummy, bukan API SIAKAD eksternal. UI berorientasi chat di `/chat`; klik kartu membuka modal detail yang dilayani `GET /api/v1/jobs/:id` atau `GET /api/v1/competitions/:id`.
 
-> **Batasan saat ini**: **tidak ada integrasi API ke SIAKAD atau sistem eksternal kampus.** Seluruh data `study_programs`, `users`, dan `students` diisi dari seed data dummy di `db/seeds/` (lihat [database-schema.md](database-schema.md)).
+## Konvensi
 
----
+- Base path `/api/v1`, JSON UTF-8, timestamp ISO-8601.
+- Session cookie HttpOnly; role dan identitas ditentukan server dari session dan tabel `users`.
+- Error: `{ "error": { "code": "FORBIDDEN", "message": "Akses ditolak." } }`.
+- Status umum: `400`, `401`, `403`, `404`, `409`, `502`.
 
-## 1. Konvensi Umum
+## Endpoint
 
-- **Base path**: `/api/v1`
-- **Format**: `application/json` (UTF-8), timestamp ISO-8601 dengan offset timezone (`+07:00` / `Z`).
-- **Auth**: session cookie `HttpOnly` (atau Bearer token internal) yang diverifikasi server dari tabel `users`. Identitas dan role **tidak pernah** diterima dari body request.
-- **Pagination**: cursor/limit (`?cursor=...&limit=20`, maks `limit=50`).
-- **Format error standar**:
+| Method | Path | Akses | Perilaku |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/auth/login` | Publik | Login `{email,password}` dan membuat session. |
+| `POST` | `/api/v1/auth/logout` | Login | Mengakhiri session. |
+| `GET` | `/api/v1/auth/me` | Login | Mengembalikan identitas, role, dan nama tampilan. |
+| `GET` | `/api/v1/profile` | `student` | Profil akademik dan profil mandiri; field akademik read-only. |
+| `PATCH` | `/api/v1/profile` | `student` | Edit hanya field mandiri yang tercantum di bawah. Field akademik ditolak. |
+| `GET` | `/api/v1/jobs/:id` | Login | Detail pekerjaan/magang yang dapat ditampilkan. |
+| `GET` | `/api/v1/competitions/:id` | Login | Detail lomba termasuk eligibility, kutipan, guidebook, dan URL daftar. |
+| `POST` | `/api/v1/chat` | Login | Chat, tool calling, langkah agen, kartu DB, dan rekomendasi belajar. |
+| `POST` | `/api/v1/agent-actions/:id/approve` | Pemilik action | Menjalankan usulan update profil setelah konfirmasi eksplisit. |
+| `POST` | `/api/v1/agent-actions/:id/reject` | Pemilik action | Membatalkan usulan; profil tidak berubah. |
+| `GET` | `/api/v1/admin/competitions` | `admin_cdc` | Daftar/filter `status=draft|published|rejected|archived`. |
+| `POST` | `/api/v1/admin/competitions/extract` | `admin_cdc` | Quick-Paste URL/teks dan menyimpan hasil ekstraksi sebagai draft. |
+| `POST` | `/api/v1/admin/crawler/run` | `admin_cdc` | Memicu crawler manual untuk demo. |
+| `PATCH` | `/api/v1/admin/competitions/:id` | `admin_cdc` | Edit, approve/publish, atau reject. Publish membuat antrean broadcast sesuai konfigurasi approval. |
+| `PATCH` | `/api/v1/admin/jobs/:id` | `admin_cdc` | Publish sebagai pengecualian admin atau archive pekerjaan. |
+| `GET` | `/api/v1/admin/broadcasts` | `admin_cdc` | Daftar antrean dan riwayat broadcast. |
+| `POST` | `/api/v1/admin/broadcasts/:id/mark-sent` | `admin_cdc` | Tandai kiriman manual sebagai terkirim. |
+| `POST` | `/api/v1/admin/broadcasts/:id/retry` | `admin_cdc` | Kembalikan failed ke queued setelah pengecekan duplikasi. |
+| `GET` | `/api/v1/admin/sources` | `admin_cdc` | Status sumber crawler. |
+| `GET` | `/api/v1/admin/stakeholders` | `admin_cdc` | Daftar akun stakeholder. |
+| `PATCH` | `/api/v1/admin/stakeholders/:id` | `admin_cdc` | Setujui atau nonaktifkan akun stakeholder. |
+
+Field yang dapat diedit langsung pada `PATCH /profile`: `interests`, `skills`, `experiences`, `portfolio_links`, `certificates`, `public_contact`, `open_to_discovery`. Untuk usulan yang berasal dari chat, perubahan tidak diterapkan langsung: chat membuat pending action dan endpoint approve/reject menyelesaikannya.
+
+### Chat dan HITL #2
+
+Chat dapat memakai tool `search_competitions`, `search_jobs`, `analyze_skill_gap`, `search_lecturers`, `search_students`, dan `propose_profile_update`. Pencarian mahasiswa selalu mengecualikan profil dengan `open_to_discovery=false`; hasil dosen hanya mencakup dosen yang membuka supervisi. Proyeksi field mengikuti [arsitektur.md](arsitektur.md#privasi-dan-akses-pencarian).
+
+Contoh response:
 
 ```json
 {
-  "error": {
-    "code": "FORBIDDEN",
-    "message": "Akses ditolak untuk peran Anda."
+  "answer": "Ada peluang yang sesuai dengan minat Anda.",
+  "steps": [
+    { "step": 1, "tool": "search_competitions", "summary": "Mencari lomba aktif berdasarkan minat." }
+  ],
+  "items": [
+    { "type": "competition", "id": "uuid", "title": "Lomba contoh", "summary": "Ringkasan dari data tersimpan." }
+  ],
+  "learning_recommendations": [],
+  "pending_action": {
+    "id": "uuid",
+    "action_type": "update_profile",
+    "summary": "Menambahkan Python ke skills.",
+    "proposed_payload": { "skills": ["Python"] }
   }
 }
 ```
 
-Kode status umum: `400` (validasi gagal), `401` (belum login), `403` (role/izin tidak cukup), `404` (data tidak ditemukan), `409` (konflik duplikasi), `502` (kegagalan upstream ekstraktor/LLM).
+`steps` adalah trace yang ditampilkan dalam panel collapsible **Langkah Agen**. `items[]` hanya memuat kartu `competition`, `job`, `student`, atau `lecturer` yang dibangun dari baris DB. `learning_recommendations[]` diisi ketika pengguna meminta analisis skill gap. `pending_action` opsional dan hanya ada jika persetujuan HITL diperlukan. Approve menerapkan payload tervalidasi ke profil pemilik; reject hanya menyelesaikan action sebagai ditolak.
 
----
+## Crawler dan administrasi
 
-## 2. Daftar Endpoint V1
+Admin melihat `ai_confidence` serta `eligibility_quote` pada draft. Ambang auto-publish default `0.85`; hasil ambigu atau confidence menengah menunggu review. Penerbitan memasukkan kompetisi ke `whatsapp_broadcasts`, sementara `WA_REQUIRE_APPROVAL=true` menahan pengiriman sampai persetujuan yang dibutuhkan. Worker dan API berbagi database; ekstraksi Quick-Paste memanggil modul engine secara langsung, tanpa broker.
 
-### Kesehatan Layanan (Operasional)
-
-| Method | Path | Akses | Fungsi |
-| --- | --- | --- | --- |
-| `GET` | `/api/v1/health` | Publik | Cek koneksi database PostgreSQL (`SELECT 1`) dan konfigurasi/ketersediaan endpoint LLM (`LLM_BASE_URL` / model). |
-
-### Auth & Sesi (Data Akun Dummy Lokal)
-
-| Method | Path | Akses | Fungsi |
-| --- | --- | --- | --- |
-| `POST` | `/api/v1/auth/login` | Publik | Login dengan `{ email, password }`, set session. |
-| `POST` | `/api/v1/auth/logout` | Login | Hapus session aktif. |
-| `GET` | `/api/v1/auth/me` | Login | Info user aktif (`id`, `email`, `role`, `full_name`). |
-
-### Profil Mahasiswa
-
-| Method | Path | Akses | Fungsi |
-| --- | --- | --- | --- |
-| `GET` | `/api/v1/profile` | `student` | Ambil data akademik (read-only) dan profil mandiri mahasiswa. |
-| `PATCH` | `/api/v1/profile` | `student` | Update **hanya** `interests`, `skills`, `experiences`, dan `open_to_discovery`. Field akademik dummy (`nim`, `full_name`, `study_program_id`, `semester`, `academic_status`) diabaikan/ditolak. |
-
-### Feed Peluang (Query SQL Langsung — Tanpa LLM)
-
-| Method | Path | Query Params | Fungsi |
-| --- | --- | --- | --- |
-| `GET` | `/api/v1/jobs` | `kind` (`job`\|`internship`), `work_mode` (`onsite`\|`remote`\|`hybrid`), `platform`, `q`, `sort` (`latest`\|`expiring`), `cursor`, `limit` | Daftar loker/magang aktif (`status = 'published' AND valid_until > now()`). |
-| `GET` | `/api/v1/jobs/:id` | — | Detail satu loker/magang. |
-| `GET` | `/api/v1/competitions` | `category`, `team_mode`, `q`, `sort` (`deadline`\|`latest`), `cursor`, `limit` | Daftar lomba aktif (`status = 'published' AND campus_eligible AND (opens_at IS NULL OR opens_at <= now()) AND deadline_at > now()`). |
-| `GET` | `/api/v1/competitions/:id` | — | Detail satu lomba beserta `eligibility`, `eligibility_quote`, `guidebook_url`, dan `registration_url`. |
-
-Contoh respons daftar (`GET /api/v1/competitions`):
-
-```json
-{
-  "data": [
-    {
-      "id": "b1f2c3d4-0000-0000-0000-000000000001",
-      "title": "Hackathon Inovasi Digital 2027",
-      "organizer": "HMTI",
-      "category": "teknologi",
-      "team_mode": "team",
-      "deadline_at": "2027-01-31T23:59:00+07:00",
-      "fee_text": "Gratis",
-      "registration_url": "https://example.id/daftar"
-    }
-  ],
-  "next_cursor": null
-}
-```
-
-### AI Chat Read-Only
-
-| Method | Path | Akses | Fungsi |
-| --- | --- | --- | --- |
-| `POST` | `/api/v1/chat` | Login (`student`, V2: `lecturer`/`stakeholder`) | Menerima pertanyaan natural, memanggil fungsi baca DB yang diizinkan sesuai role, mengembalikan jawaban ringkas + kartu data asli dari DB. |
-
-Contoh request:
-
-```json
-{
-  "message": "Rekomendasi lomba AI atau data science yang masih buka",
-  "mode": "auto",
-  "history": [
-    { "role": "user", "content": "Saya tertarik AI" },
-    { "role": "assistant", "content": "Baik, saya akan mencari peluang terkait AI." }
-  ]
-}
-```
-
-> `mode`: `"auto"` (backend menentukan pakai profil atau query eksplisit) | `"general"` (tanpa personalisasi).
-> `history` opsional, berisi maks. 6 pesan terakhir dengan format `[{"role": "user"|"assistant", "content": "..."}]`. Browser mengirimkannya secara stateless; riwayat chat tidak disimpan dalam tabel database. Backend otomatis memakai `search_tsv` (`tsvector`) saat `EMBEDDING_ENABLED=false`, atau hybrid `tsvector` + `pgvector` saat embedding aktif. Jika `LLM_ENABLED=false`, backend tetap mengembalikan hasil relevan dengan alasan berbasis template/rule.
-
-Contoh response (`items[]` **selalu** dibangun backend dari baris DB, bukan dari teks buatan LLM):
-
-```json
-{
-  "answer": "Ditemukan 1 lomba bidang AI/data yang masih buka dan sesuai minat Anda.",
-  "intent": "search_competitions",
-  "personalized": true,
-  "items": [
-    {
-      "type": "competition",
-      "id": "b1f2c3d4-0000-0000-0000-000000000001",
-      "title": "National Data Science Challenge 2027",
-      "subtitle": "Universitas Mitra • Tim",
-      "summary": "Kompetisi analisis data dan machine learning untuk mahasiswa aktif.",
-      "reason": "Cocok dengan minat AI/Data pada profil Anda.",
-      "deadline_at": "2027-01-28T23:59:00+07:00",
-      "url": "https://example.id/daftar",
-      "meta": {
-        "category": "teknologi",
-        "eligibility": "Mahasiswa aktif D3/D4/S1 se-Indonesia"
-      }
-    }
-  ]
-}
-```
-
-Jika tidak ada data yang cocok, `items` bernilai `[]` dan `answer` menyatakan jujur bahwa belum ada hasil di database (tanpa browsing atau mengarang).
-
-### Admin CDC (`role = admin_cdc`)
-
-| Method | Path | Fungsi |
-| --- | --- | --- |
-| `GET` | `/api/v1/admin/competitions` | List lomba dengan filter `status` (`draft`\|`published`\|`rejected`\|`archived`). |
-| `POST` | `/api/v1/admin/competitions/extract` | Input `{ "url": "..." }` atau `{ "raw_text": "..." }` → ekstrak dengan LLM → simpan sebagai `draft`. |
-| `PATCH` | `/api/v1/admin/competitions/:id` | Edit data lomba & ubah `status`. Transisi pertama ke `'published'` otomatis membuat antrean di `whatsapp_broadcasts` bila belum ada. |
-| `GET` | `/api/v1/admin/jobs` | List loker dengan filter `status` (`draft`\|`published`\|`archived`), `platform`, `kind`, `q`, `cursor`, `limit`. |
-| `PATCH` | `/api/v1/admin/jobs/:id` | Ubah status loker (`published` \| `archived`). |
-| `GET` | `/api/v1/admin/broadcasts` | List antrean & riwayat `whatsapp_broadcasts` (filter `status`). |
-| `POST` | `/api/v1/admin/broadcasts/:id/mark-sent` | Tandai pengiriman manual sudah terkirim (`status = 'sent'`, `sent_at = now()`, `sent_by = admin`). |
-| `POST` | `/api/v1/admin/broadcasts/:id/retry` | Ubah baris `failed` kembali ke `queued` (setelah admin memastikan pesan belum terkirim ke grup). |
-| `GET` | `/api/v1/admin/sources` | Status sumber crawler (`last_run_at`, `last_status`, `last_error`). |
-
----
-
-## 3. Komunikasi `apps/api` ↔ `services/engine`
-
-- **Asinkron melalui PostgreSQL bersama**: crawler terjadwal dan Bot WA di `services/engine` menulis ke `crawl_sources`, `crawl_seen_urls`, `jobs`, `competitions`, dan membaca/memperbarui `whatsapp_broadcasts`. Tidak diperlukan message broker atau Redis Streams.
-- **On-demand sinkron (`POST /api/v1/admin/competitions/extract`)**: karena `apps/api` memakai **FastAPI (Python 3.12)** satu ekosistem dengan `services/engine`, endpoint ini memanggil fungsi ekstraktor Python secara langsung sebagai modul (tanpa HTTP internal bridge terpisah).
-
----
-
-## 4. Rencana Ekstensi V2 (Belum Diaktifkan)
-
-- `POST /api/v1/admin/students/import` — impor CSV/Excel resmi kampus ketika integrasi SIAKAD dibutuhkan.
-- `PATCH /api/v1/admin/stakeholders/:id` — aktivasi/nonaktivasi akun pihak luar.
-- Pembukaan fungsi `search_lecturers` dan `search_students` di dalam `POST /api/v1/chat` sesuai kontrak field di [arsitektur.md](arsitektur.md#5-kontrak-akses--proyeksi-field-per-role).
+Schema terkait ada di [database-schema.md](database-schema.md), sedangkan routing crawler dan state machine broadcast ada di [crawler-dan-wa.md](crawler-dan-wa.md).

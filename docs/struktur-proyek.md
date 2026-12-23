@@ -1,4 +1,4 @@
-# Struktur Folder, Daftar File & Contoh Kode Awal: CampusGrow-in
+﻿# Struktur Folder, Daftar File & Contoh Kode Awal: CampusGrow-in
 
 Dokumen acuan scaffold **V1 dengan Skema Alternatif Awal Rp0 (Zero-Cost First, Paid-Ready Later)**. PostgreSQL FTS adalah baseline tanpa biaya; `pgvector`, provider pencarian/LLM, embedding, dan gateway WA merupakan adapter yang dapat diaktifkan belakangan. Seed dan akun awal bersifat dummy lokal, bukan integrasi SIAKAD.
 
@@ -13,7 +13,6 @@ CampusGrow-in/
 ├── db/
 │   ├── migrations/
 │   │   ├── 001_init_v1.sql
-│   │   └── 002_v2_talent_stakeholder.sql  # Rencana V2, belum dijalankan
 │   └── seeds/
 │       └── 001_seed_v1_dummy.sql
 ├── services/
@@ -96,34 +95,33 @@ CampusGrow-in/
 │           │   ├── layout.tsx
 │           │   ├── page.tsx
 │           │   ├── login/page.tsx
-│           │   ├── (student)/
-│           │   │   ├── layout.tsx
-│           │   │   ├── explore/page.tsx
-│           │   │   ├── explore/jobs/[id]/page.tsx
-│           │   │   ├── explore/competitions/[id]/page.tsx
-│           │   │   ├── chat/page.tsx
-│           │   │   └── profile/page.tsx
-│           │   └── admin/
-│           │       ├── layout.tsx
-│           │       ├── competitions/page.tsx
-│           │       ├── jobs/page.tsx
-│           │       ├── broadcasts/page.tsx
-│           │       └── sources/page.tsx
-│           ├── components/
-│           │   ├── opportunity-card.tsx
-│           │   ├── filter-bar.tsx
-│           │   ├── chat-panel.tsx
-│           │   ├── tag-input.tsx
-│           │   ├── broadcast-preview.tsx
-│           │   └── dev-account-switcher.tsx
-│           └── lib/
+│           │   ├── chat/page.tsx
+│           │   ├── profile/page.tsx
+│           │   ├── admin/page.tsx
+│           │   ├── components/
+│           │   │   ├── opportunity-card.tsx
+│           │   │   ├── opportunity-detail-modal.tsx
+│           │   │   ├── chat-panel.tsx
+│           │   │   ├── agent-steps.tsx
+│           │   │   ├── pending-action-card.tsx
+│           │   │   ├── admin-tabs/
+│           │   │   │   ├── competitions-tab.tsx
+│           │   │   │   ├── broadcasts-tab.tsx
+│           │   │   │   ├── sources-tab.tsx
+│           │   │   │   └── exceptions-access-tab.tsx
+│           │   │   ├── tag-input.tsx
+│           │   │   └── dev-account-switcher.tsx│           └── lib/
 │               ├── api.ts
 │               └── types.ts
 └── docs/
     └── struktur-proyek.md
 ```
 
-## 2. Tabel Kegunaan Tiap File Kunci
+## 2. Skema Data Inti
+
+Schema menyediakan 10 tabel inti: `study_programs`, `users`, `students`, `lecturers`, `crawl_sources`, `crawl_seen_urls`, `jobs`, `competitions`, `whatsapp_broadcasts`, dan `agent_pending_actions`. `db/seeds/001_seed_v1_dummy.sql` menyediakan data sintetis lokal, bukan integrasi SIAKAD.
+
+## 3. Tabel Kegunaan Tiap File Kunci
 
 **Wajib V1 (Rp0)** berarti bagian inti untuk pilot lokal tanpa provider berbayar. **Adapter Opsional (Berbayar)** adalah titik integrasi yang boleh tetap nonaktif; tidak menjadikan biaya syarat menjalankan baseline.
 
@@ -131,9 +129,8 @@ CampusGrow-in/
 
 | File | Kegunaan | Status |
 |---|---|---|
-| `migrations/001_init_v1.sql` | Tabel V1, constraint, indeks FTS dan ekstensi `vector` bila dipilih. Ikuti schema sebagai sumber kebenaran. | Wajib V1 (Rp0), kolom vector opsional |
-| `migrations/002_v2_talent_stakeholder.sql` | Ekstensi dosen, discovery, opt-in, dan audit. Jangan jalankan pada pilot V1. | Adapter/fitur V2, bukan V1 |
-| `seeds/001_seed_v1_dummy.sql` | Prodi, akun dummy, mahasiswa dummy, serta sumber gratis aktif dan adapter berbayar nonaktif. | Wajib V1 (Rp0) |
+| `migrations/001_init_v1.sql` | Membuat 10 tabel inti, constraint, dan indeks FTS; `pgvector` opsional. Ikuti schema sebagai sumber kebenaran. | Wajib V1 (Rp0), kolom vector opsional |
+| `seeds/001_seed_v1_dummy.sql` | Data sintetis lokal untuk prodi, akun, mahasiswa/dosen, sumber crawl, dan data demo. | Wajib V1 (Rp0) |
 
 ### `services/engine/`
 
@@ -182,13 +179,13 @@ CampusGrow-in/
 |---|---|---|
 | `package.json`, `tsconfig.json` | Dependensi dan konfigurasi TypeScript Next.js. | Wajib V1 (Rp0) |
 | `next.config.ts` | Proxy same-origin ke API internal. | Wajib V1 (Rp0) |
-| `src/app/layout.tsx`, `page.tsx`, `login/page.tsx` | Shell, halaman awal, dan login. | Wajib V1 (Rp0) |
-| `src/app/(student)/**` | Feed/detail peluang, chat, dan profil mahasiswa. | Wajib V1 (Rp0) |
-| `src/app/admin/**` | Panel CDC untuk peluang, broadcast, dan sumber crawler. | Wajib V1 (Rp0) |
-| `src/components/*.tsx` | Komponen peluang, filter, chat, tag, broadcast, serta switcher akun dev. | Wajib V1 (Rp0); switcher hanya development |
+| `src/app/layout.tsx`, `page.tsx`, `login/page.tsx` | Shell, landing `/`, dan `/login`. | Wajib |
+| `src/app/chat/page.tsx`, `profile/page.tsx` | Route `/chat` chat-first dan `/profile`; kartu hasil membuka modal detail. | Wajib |
+| `src/app/admin/page.tsx` | Satu route `/admin` dengan empat tab CDC. | Wajib |
+| `src/components/*.tsx` | Kartu dan modal detail, Langkah Agen, konfirmasi HITL, tab admin, input profil, dan switcher akun dev. | Wajib; switcher hanya development |
 | `src/lib/api.ts`, `types.ts` | Client API dan tipe kontrak UI. | Wajib V1 (Rp0) |
 
-## 3. Contoh Awal Isi File Fondasi (Skeleton Acuan Implementasi)
+## 4. Contoh Awal Isi File Fondasi (Skeleton Acuan Implementasi)
 
 Contoh di bawah adalah isi acuan, bukan file kode yang dibuat di luar dokumen ini. Versi paket dapat diselaraskan saat scaffold dan lockfile disiapkan.
 
@@ -480,8 +477,10 @@ export default nextConfig;
 
 ## Catatan Implementasi
 
-- Migrasi V1 harus mencerminkan `docs/database-schema.md`; schema bersama tetap satu sumber kebenaran. Migrasi V2 disimpan sebagai rencana dan tidak dijalankan dalam pilot.
+- Migrasi mencerminkan `docs/database-schema.md` dan menyediakan 10 tabel inti. Data demo berada di `db/seeds/`.
 - Crawler menghormati sumber publik, rate limit, `robots.txt`, batas redirect/ukuran, dan tidak melewati login, CAPTCHA, atau anti-bot. Cache `crawl_seen_urls` sebelum fetch/LLM.
 - Lomba yang belum memenuhi keyakinan/syarat publikasi disimpan sebagai `draft`; AI Chat hanya menjalankan fungsi baca yang diizinkan dan kartu respons berasal dari DB.
 - Broadcast default `manual`; pengiriman bot tidak membaca pesan grup. Timeout pengiriman yang hasilnya ambigu tidak di-retry otomatis.
 - `pgvector` opsional perlu dipasang bila memilih embedding. Bila tidak, `EMBEDDING_ENABLED=false` dan FTS PostgreSQL menjadi jalur pencarian V1.
+
+

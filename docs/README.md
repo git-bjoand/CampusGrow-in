@@ -1,17 +1,24 @@
 # Dokumentasi CampusGrow-in
 
-Indeks dokumentasi rancangan layanan **CampusGrow-in** untuk satu perguruan tinggi: Feed & AI Chat berbasis database serta Live Announcement lomba satu arah di WhatsApp. Belum berupa implementasi kode aplikasi.
+CampusGrow-in adalah rancangan ekosistem talenta untuk satu perguruan tinggi. Produk menghubungkan peluang ekonomi digital dengan mahasiswa melalui chat, rekomendasi skill-gap, kolaborasi, proyek stakeholder, dan pengumuman lomba WhatsApp. Data prodi, mahasiswa, dan dosen pada MVP bersifat sintetis di `db/seeds/`; tidak ada integrasi API SIAKAD eksternal.
 
-## Daftar Dokumen
+## Mulai membaca
 
-| Dokumen | Isi Utama |
+1. Baca [README proyek](../README.md) untuk gambaran, struktur monorepo, prasyarat, dan setup yang direncanakan.
+2. Baca [blueprint](blueprint.md) untuk memahami masalah, permukaan produk, perjalanan empat role, HITL, dan roadmap.
+3. Baca [PRD](prd.md) untuk kebutuhan fungsional FR-01 sampai FR-11 dan batas scope.
+4. Lanjutkan ke dokumen teknis sesuai tugas: arsitektur, database, crawler/WhatsApp, API, UI, atau struktur proyek.
+
+## Daftar dokumen
+
+| Dokumen | Isi utama |
 | --- | --- |
-| [../README.md](../README.md) | Gambaran singkat, alasan monorepo, struktur path, dan setup lokal. |
-| [blueprint.md](blueprint.md) | Masalah & misi kampus, pengalaman pengguna per role, prinsip data, dan roadmap V1 vs V2. |
-| [prd.md](prd.md) | Scope pilot, role, kebutuhan fungsional (`FR-01`–`FR-10`), aturan rekomendasi, out of scope, dan risiko. |
-| [arsitektur.md](arsitektur.md) | Pembagian `apps/web`, `apps/api`, `services/engine`, diagram alur, kontrak field per role, dan keamanan. |
-| [database-schema.md](database-schema.md) | Rancangan SQL 3NF `PostgreSQL + pgvector` (inti V1 + ekstensi V2), seed dummy, dan uji singkat constraint. |
-| [crawler-dan-wa.md](crawler-dan-wa.md) | Adapter crawler loker (LinkedIn/Jobstreet/dll.), AI Crawler lomba by keyword, JSON ekstraksi AI, dan state machine Bot WA. |
-| [api.md](api.md) | Spesifikasi API internal (`apps/api`) dan komunikasi ke `services/engine` (tanpa API SIAKAD eksternal). |
-| [ui-dan-halaman.md](ui-dan-halaman.md) | Peta UI, halaman, dan alur pengguna. |
-| [struktur-proyek.md](struktur-proyek.md) | Struktur proyek dan tanggung jawab direktori/komponen. |
+| [../README.md](../README.md) | Ringkasan produk, kriteria Agentic, setup monorepo, contoh demo, dan tautan dokumentasi. |
+| [blueprint.md](blueprint.md) | Digital talent gap, chat-first surfaces, perjalanan `student`, `lecturer`, `stakeholder`, `admin_cdc`, dua approval gate, dan roadmap. |
+| [prd.md](prd.md) | FR-01 sampai FR-11, kriteria penerimaan, privasi, crawler, WhatsApp, dan out-of-scope. |
+| [arsitektur.md](arsitektur.md) | Pembagian `apps/web`, `apps/api`, `services/engine`, aliran data, kontrak akses, dan keamanan. |
+| [database-schema.md](database-schema.md) | Rancangan PostgreSQL + pgvector, tabel inti, constraint, status, dan seed dummy. |
+| [crawler-dan-wa.md](crawler-dan-wa.md) | Crawler loker, AI Crawler lomba berbasis keyword, ekstraksi, dan state machine WhatsApp. |
+| [api.md](api.md) | API internal, autentikasi, profil, chat, admin, dan batas integrasi eksternal. |
+| [ui-dan-halaman.md](ui-dan-halaman.md) | Lima rute UI chat-first, profil mahasiswa, empat tab admin, dan media WhatsApp. |
+| [struktur-proyek.md](struktur-proyek.md) | Struktur monorepo, tanggung jawab frontend/API/engine, tabel inti, dan seed data. |

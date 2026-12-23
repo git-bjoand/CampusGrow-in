@@ -1,63 +1,88 @@
 # Blueprint Produk: CampusGrow-in
 
-> Rancangan produk untuk diadopsi dan dikelola oleh satu perguruan tinggi.
+> Ekosistem pengembangan talenta untuk satu perguruan tinggi, dirancang untuk tema Tech League 2026 GDGoC IPB, “Agentic Era: Human-AI Collaboration in the Digital Economy”.
 
-## 1. Masalah dan Misi Kampus
+## 1. Masalah dan misi
 
-Informasi lomba, magang, dan lowongan kerja tersebar di banyak sumber, sementara data pengalaman dan keterampilan mahasiswa jarang terhubung dengan peluang tersebut. Dosen dan pihak luar juga kesulitan menemukan talenta yang tepat tanpa mengenal mahasiswa atau program studinya terlebih dahulu.
+Ekonomi digital membutuhkan talenta yang siap mengerjakan kebutuhan industri, UMKM, dan proyek digital. Di kampus, informasi lomba dan magang tersebar, sementara kemampuan mahasiswa, kesempatan belajar, dosen pembimbing, rekan, dan kebutuhan proyek belum terhubung dalam satu alur. Kesenjangan ini membuat peluang sulit ditemukan dan potensi mahasiswa sulit terlihat.
 
-**CampusGrow-in** membantu kampus mengembangkan talenta mahasiswa dengan menghubungkan profil mereka dengan peluang yang relevan. Pada tahap pengembangan saat ini, data mahasiswa dan program studi menggunakan **data dummy (seed lokal)** sambil menunggu akses resmi dari kampus. Produk ini tidak menjanjikan penerimaan kerja atau kemenangan lomba.
+CampusGrow-in menjembatani *digital talent gap* itu melalui satu ekosistem: lomba, loker/magang, analisis skill-gap dan jalur belajar, kolaborasi dosen/rekan, proyek stakeholder, serta pengumuman lomba satu arah melalui WhatsApp. AI membantu mencari, menyusun, dan menjelaskan hasil; manusia tetap memegang keputusan yang berdampak.
 
-## 2. Permukaan Produk
+Ruang lingkupnya satu perguruan tinggi. Data prodi, mahasiswa, dan dosen adalah sintetis dan disimpan melalui `db/seeds/`. Tidak ada integrasi API SIAKAD eksternal pada MVP kompetisi.
 
-| Permukaan | Kegunaan |
+## 2. Permukaan produk
+
+### Halaman utama
+
+| Rute | Fungsi |
 | --- | --- |
-| **Feed & Filter (Web)** | Daftar peluang aktif lintas bidang dengan query SQL langsung (filter jenis, lokasi, platform, kategori, urutan deadline/terbaru, pagination). Cepat dan tanpa biaya token LLM. |
-| **AI Chat (Web)** | Menerima pertanyaan bahasa natural, mencari data tersimpan via fungsi read-only, menampilkan daftar peluang/talenta, dan menjelaskan relevansinya. Tidak melakukan browsing web. |
-| **Live Announcement WhatsApp** | Mengirim pengumuman lomba yang lolos pemeriksaan ke grup resmi kampus. Satu arah, tanpa membaca/membalas chat anggota, dan tanpa memanggil LLM. |
+| `/chat` | Satu-satunya antarmuka pencarian peluang, skill-gap, dosen, rekan, dan talenta. Pengguna bertanya dalam bahasa biasa. Jawaban ringkas disertai panel kecil **Langkah Agen** yang memperlihatkan tahapan dan tool yang dipanggil, serta kartu hasil terstruktur yang sumbernya database. Kartu membuka detail dalam modal/drawer. Tidak ada feed atau halaman eksplorasi terpisah. |
+| `/admin` | Panel operasional CDC untuk `admin_cdc`, dengan tab **Lomba & Approval Gate (HITL)**, **Broadcast WA**, **Sumber Crawler**, dan **Pengecualian & Akses**. Tab terakhir mencakup arsip loker salah dan persetujuan akun stakeholder. |
 
-Ketiganya membaca koleksi data yang sama di PostgreSQL. V1 memakai FTS `tsvector` sebagai baseline Rp0 dan dapat mengaktifkan `pgvector` untuk pencarian hybrid. Pengumuman menjangkau mahasiswa yang belum membuka web; Feed memberi eksplorasi cepat; AI Chat membantu pertanyaan kontekstual dan rekomendasi personal.
+### Halaman sekunder dan kanal
 
-## 3. Pengalaman Pengguna
+| Rute/kanal | Fungsi |
+| --- | --- |
+| `/` | Landing page ringkas dengan CTA Masuk; pengguna yang sudah login diarahkan ke halaman sesuai role. |
+| `/login` | Login email dan kata sandi akun dummy lokal, dengan tombol quick-demo untuk pengembangan. |
+| `/profile` | Profil mahasiswa. Data akademik hanya-baca; profil mandiri mencakup `interests`, `skills`, `experiences`, `portfolio_links`, `certificates`, `public_contact`, serta `open_to_discovery` yang default-nya `false` (Private). |
+| WhatsApp | Pengumuman lomba satu arah ke grup resmi kampus. Bukan kanal percakapan atau pencarian. |
 
-### Mahasiswa *(V1)*
+## 3. Perjalanan per role
 
-- Menjelajahi daftar lomba, magang, dan loker yang masih aktif lewat Feed atau bertanya lewat AI Chat.
-- Pengalaman, skill, dan minat membantu mengurutkan rekomendasi, bukan mengunci bidang yang boleh ditemukan. Profil kosong tidak menghalangi pencarian.
-- Mengelola profil mandiri (minat, skill, pengalaman ringkas) dan 1 toggle `open_to_discovery` (diperluas di V2). Data akademik dummy tampil read-only.
+### Mahasiswa (`student`)
 
-### Admin CDC *(V1)*
+Mahasiswa meminta rekomendasi lomba atau loker/magang lewat `/chat`. Urutan teratas memuat hasil paling cocok; peluang bidang lain tetap ditampilkan di bawah sebagai opsi, agar minat lama tidak membatasi eksplorasi. Profil kosong tetap mendapat hasil umum. Mahasiswa juga dapat bertanya, misalnya “kalau magang di posisi X kurangnya apa?”, lalu menerima analisis skill-gap serta saran belajar atau pengalaman untuk menutup gap.
 
-- Meninjau antrean lomba hasil AI Crawler by Keyword (`status = 'draft'`) serta memasukkan lomba secara cepat lewat **Quick-Paste** (paste URL/teks caption → AI ekstrak jadi draft → publish).
-- Memperbaiki atau menonaktifkan peluang yang salah serta memantau status sumber crawler.
-- Mengambil template pengumuman lomba siap kirim dari `whatsapp_broadcasts` (mode manual) atau memantau pengiriman otomatis (mode bot).
+Mahasiswa dapat mencari dosen yang `open_to_supervision = true` dan rekan lomba yang `open_to_discovery = true`. Permintaan perubahan skill, minat, portofolio, atau privasi melalui chat menghasilkan kartu konfirmasi sebelum data ditulis.
 
-### Dosen *(V2)*
+### Dosen (`lecturer`)
 
-- Mencari lomba atau magang/loker untuk dibagikan kepada mahasiswa; rekomendasi awal mengikuti bidang keahlian dosen.
-- Mencari mahasiswa yang memberi izin untuk kebutuhan riset, proyek, atau lomba. Pembentukan tim dan komunikasi berlangsung di luar aplikasi.
+Dosen menggunakan chat untuk mencari peluang yang dapat dibagikan kepada mahasiswa, serta mencari mahasiswa yang memilih membuka profil (`open_to_discovery = true`) untuk riset, proyek, atau lomba. Dosen pembimbing yang dicari mahasiswa harus memilih `open_to_supervision = true`.
 
-### Stakeholder / Pihak Luar *(V2)*
+### Stakeholder (`stakeholder`)
 
-- Perusahaan, instansi, atau individu mengajukan akses kepada kampus dan baru dapat mencari talenta setelah akun disetujui admin CDC.
-- Menulis kebutuhan dengan bahasa sendiri dan hanya menerima ringkasan talenta opt-in bebas identitas (tanpa nama, NIM, atau kontak). Tindak lanjut melalui CDC.
+Akun stakeholder baru aktif setelah disetujui `admin_cdc`. Stakeholder menjelaskan kebutuhan proyek, contohnya pembuatan website dengan spesifikasi tertentu. Chat menampilkan kandidat hanya dari mahasiswa dengan `open_to_discovery = true`, termasuk profil, skill, pengalaman, tautan portofolio/karya, sertifikat, dan `public_contact`. Profil Private tidak pernah ditampilkan.
 
-## 4. Prinsip Pengumpulan Informasi
+### Admin CDC (`admin_cdc`)
 
-- **Loker & magang**: V1 mulai dari Karirhub, RSS, dan JSON-LD publik, tanpa bypass login-wall atau CAPTCHA. Google Jobs API untuk cakupan LinkedIn/Jobstreet penuh merupakan adapter opsional saat anggaran tersedia. Crawler tidak membaca profil pengguna.
-- **Lomba (AI Crawler by Keyword)**: agregator sumber publik dan `ddg_free` mencari kandidat terjadwal memakai matriks keyword lintas jurusan + operator negatif; URL disaring melalui `crawl_seen_urls`, lalu fakta diekstrak menjadi JSON dengan Ollama lokal atau free-tier LLM. Quick-Paste Admin tetap tersedia. Search API komersial opsional.
-- **Simpan inti saja**: ekstrak judul, syarat peserta, kutipan bukti, tanggal, ringkasan, dan tautan resmi — bukan HTML mentah. Embedding dibuat dari ringkasan dan hanya diperbarui bila `content_hash` berubah.
-- **Waktu & kelayakan nyata**: status, deadline, dan kelayakan kampus diperiksa sebelum publikasi. AI Chat hanya mencari data yang sudah tersimpan.
+Admin mengelola lomba dan approval, Quick-Paste URL/teks dari Instagram atau sumber lain, antrean WhatsApp, pengecualian loker yang keliru, status `crawl_sources`, serta persetujuan akun stakeholder. Admin dapat meninjau bukti dan confidence AI sebelum menyetujui atau menolak lomba.
 
-## 5. Roadmap 2 Fase
+## 4. Cara kerja agen dan batas data
 
-1. **V1 (Pilot Kampus — Data Profil Dummy)**:
-   - Role `student` dan `admin_cdc` dengan seed data dummy (`db/seeds/`).
-    - Jalankan dengan Skema Alternatif Awal Rp0: PostgreSQL FTS `tsvector` (Hybrid `tsvector` + `pgvector` opsional), crawler sumber publik, serta Ollama lokal atau free-tier LLM. Tidak wajib API key atau anggaran API berbayar.
-    - Crawler loker Karirhub/RSS/JSON-LD, lomba via agregator + `ddg_free` + Quick-Paste Admin, serta broadcast WhatsApp `manual`/share link atau Telegram Bot gratis. Google Jobs API, Search API komersial, OpenAI, dan WA Gateway opsional saat anggaran tersedia.
-2. **V2 (Lanjutan setelah pilot)**:
-   - Integrasi data resmi kampus (impor CSV/Excel atau API SIAKAD saat tersedia).
-   - Role `lecturer` (rekomendasi dosen pembimbing & pencarian mahasiswa/rekan lintas peran).
-   - Role `stakeholder` eksternal dengan approval admin, `discovery_summary` bebas-PII, `audit_events`, dan kontrol pencabutan izin real-time.
+AI bukan sekadar pembuat teks. Agen mengurai permintaan menjadi langkah, memilih tool baca/tulis sesuai role, mengambil fakta dari database, lalu menyusun jawaban dan kartu. Panel **Langkah Agen** menampilkan ringkasan langkah dan tool yang dipanggil, bukan penalaran internal model. Detail kartu selalu berasal dari data tersimpan, bukan fakta yang dikarang AI.
 
-Spesifikasi rinci tersedia di [PRD](prd.md), [arsitektur](arsitektur.md), [database schema](database-schema.md), [crawler & WA](crawler-dan-wa.md), dan [API](api.md).
+Crawler loker mencakup LinkedIn, Jobstreet, Glints, Kalibrr, dan Karirhub melalui adapter yang diizinkan. AI Crawler lomba mencari berdasarkan keyword, memeriksa URL duplikat dan mengekstrak fakta. Tidak ada bypass CAPTCHA atau login-wall. WhatsApp hanya untuk pengumuman lomba.
+
+Semua data akademik mahasiswa dan dosen pada kompetisi menggunakan seed sintetis. Informasi eksternal yang dikumpulkan crawler tetap harus ditinjau sesuai aturan sumber, kelayakan, dan tanggal.
+
+## 5. Confidence-Gated Human-in-the-Loop
+
+### HITL #1: lomba dan broadcast WhatsApp
+
+- Jika `ai_confidence >= 0.85`, `campus_eligible = true`, dan field wajib lengkap, sistem dapat mengubah status menjadi `published` dan memasukkan pengumuman ke antrean `whatsapp_broadcasts`.
+- Jika confidence `0.50` sampai kurang dari `0.85`, atau syarat/tanggal ambigu, lomba berhenti sebagai `draft`. Admin melihat skor dan `eligibility_quote`, lalu memilih **Approve & Kirim WA** atau **Reject**.
+- Jika confidence `< 0.50`, bukan lomba, atau sudah kedaluwarsa, kandidat ditolak dan dicatat di `crawl_seen_urls`.
+- Admin dapat memaksa persetujuan manual dengan `WA_DELIVERY_MODE=manual` atau `WA_REQUIRE_APPROVAL=true`.
+
+### HITL #2: perubahan profil melalui chat
+
+Saat mahasiswa meminta perubahan profil atau Private/Public lewat chat, agen membuat `agent_pending_actions`. UI meminta **Approve** atau **Reject**; hanya persetujuan yang menulis perubahan ke tabel `students`.
+
+## 6. Roadmap
+
+### MVP Kompetisi
+
+Aktifkan keempat role inti, halaman dan alur chat-first, profil/privasi mahasiswa, pencarian peluang dan kolaborator, crawler loker dan lomba, approval gate lomba, panel operasional CDC, serta antrean pengumuman WhatsApp. Seluruh data prodi/mahasiswa/dosen memakai seed sintetis. Stack Web dan API ditetapkan saat scaffold; rancangan data memakai PostgreSQL + pgvector dan engine Python.
+
+### Pasca-Kompetisi
+
+Evaluasi penggunaan, kualitas hasil, keamanan akses, dan operasional sumber. Integrasi SIAKAD hanya dipertimbangkan kemudian melalui persetujuan kampus, dasar pemrosesan data yang jelas, serta penyesuaian migrasi dan API. Integrasi tersebut bukan bagian MVP.
+
+## Bacaan lanjutan
+
+- [PRD](prd.md) untuk kebutuhan fungsional dan batas scope.
+- [Arsitektur](arsitektur.md) untuk pembagian komponen dan akses.
+- [Database schema](database-schema.md) untuk tabel dan field.
+- [Crawler dan WhatsApp](crawler-dan-wa.md) untuk ingestion dan alur broadcast.
+- [API](api.md) untuk kontrak endpoint.

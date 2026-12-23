@@ -1,87 +1,65 @@
 # CampusGrow-in
 
-Layanan informasi peluang dan pengembangan talenta untuk satu perguruan tinggi. CampusGrow-in menyatukan data lowongan kerja, magang, lomba, dan profil kampus untuk **Feed/AI Chat** dan pengumuman satu arah. V1 memakai Skema Alternatif Awal Rp0: FTS PostgreSQL, sumber publik, dan Ollama lokal/free-tier; API berbayar opsional.
+**Menjembatani talenta digital kampus dengan kebutuhan industri, UMKM, dan proyek digital.**
 
-> Status repositori: **dokumentasi & struktur awal monorepo**. Kode aplikasi di `apps/` dan `services/` belum di-scaffold.
+CampusGrow-in adalah ekosistem untuk satu perguruan tinggi yang menghubungkan lomba, loker/magang, pembelajaran berbasis skill-gap, kolaborasi dosen/rekan, proyek stakeholder, dan pengumuman WhatsApp. Rancangan ini disiapkan untuk Tech League 2026 GDGoC IPB, tema “Agentic Era: Human-AI Collaboration in the Digital Economy”. Data prodi, mahasiswa, dan dosen memakai data dummy/sintetis di `db/seeds/`; belum ada integrasi API SIAKAD.
 
-## Arsitektur Singkat
+> Status: repositori berisi rancangan dan struktur awal. `apps/web`, `apps/api`, dan `services/engine` belum di-scaffold; perintah layanan di bawah adalah alur rencana, bukan klaim bahwa aplikasi sudah dapat dijalankan.
+
+## 1. Header Proyek (Project Header)
+
+CampusGrow-in menolong kampus mempertemukan potensi mahasiswa dengan peluang dan kebutuhan nyata ekonomi digital. Pengguna bekerja lewat chat; agen mencari data, memperlihatkan langkah/tool, dan menyerahkan keputusan penting kepada manusia.
 
 ```mermaid
-flowchart TB
-    loker["Platform Loker (LinkedIn, Jobstreet, Glints, Kalibrr, Karirhub)"] --> crawler_loker["Crawler Loker"]
-    gsearch["Sumber publik, ddg_free, dan Website Lomba"] --> crawler_lomba["AI Crawler Lomba"]
-    profil["Data Profil Dummy / Seed (Mahasiswa & Dosen)"] --> db[("PostgreSQL + pgvector")]
-    crawler_loker --> db
-    crawler_lomba --> db
-    db --> chat["AI Chat & Feed/Filter"]
-    db --> bot["Bot WhatsApp"]
-    chat --> mhs["Mahasiswa"]
-    chat --> dosen["Dosen (V2)"]
-    chat --> stakeholder["Stakeholder (V2)"]
-    bot --> wagrup["Grup Pengumuman Lomba"]
+flowchart LR
+    user[Mahasiswa / Dosen / Stakeholder] --> chat[/chat: AI Chat/]
+    chat --> agent[Agen: rencana, tool, dan ringkasan]
+    agent --> db[(PostgreSQL + pgvector)]
+    db --> cards[Kartu hasil terstruktur]
+    cards --> user
+    crawler[Crawler peluang] --> db
+    admin[Admin CDC /admin: review HITL] --> db
+    admin --> wa[WhatsApp: pengumuman lomba satu arah]
 ```
 
-## Kenapa Monorepo (Bukan Polyrepo)?
+## 2. Fitur Utama (Key Features)
 
-Untuk kombinasi **UI**, **Backend/API**, dan **Python Engine**, repositori ini memakai **monorepo berbasis folder** (tanpa tooling berat seperti Nx/Turborepo):
+### Empat kriteria Agentic
 
-- **Satu sumber kebenaran database**: `apps/api` dan `services/engine` berbagi schema PostgreSQL + `pgvector` yang sama di `db/migrations/`. Perubahan kolom tidak perlu disinkronkan lintas repo.
-- **Perubahan lintas layer atomik**: fitur yang menyentuh UI (`apps/web`) dan API (`apps/api`) masuk dalam satu commit/PR yang sama.
-- **Satu setup lokal & `.env`**: cukup satu konfigurasi environment untuk menjalankan seluruh komponen.
-- **Backend dan API digabung**: `apps/api` menangani auth, feed SQL, endpoint admin, dan orkestrasi AI Chat dalam satu service agar tidak menambah hop dan boilerplate.
+- **Beyond Text Generation**: agen menyelesaikan tugas pencarian dan rekomendasi dengan data peluang, profil, dan kebutuhan proyek yang tersimpan, bukan hanya membuat paragraf.
+- **Tool Calling**: agen memilih tool pencarian DB sesuai kebutuhan dan role. Kartu hasil dibangun dari record DB; perubahan profil memerlukan tool aksi setelah persetujuan.
+- **Task Decomposition**: permintaan dipecah menjadi langkah seperti memahami maksud, mencari record, memeriksa kelayakan/privasi, lalu menyusun jawaban. Panel **Langkah Agen** memperlihatkan ringkasan langkah dan tool, bukan chain-of-thought internal.
+- **Confidence-Gated HITL**: keputusan lomba/broadcast memakai gate confidence untuk Admin; perubahan profil via chat memakai konfirmasi eksplisit pengguna sebelum menulis.
 
-## Struktur Direktori
+### Empat role aktif di core MVP
 
-```text
-CampusGrow-in/
-├── apps/
-│   ├── web/              # Frontend UI (TypeScript / Next.js + React)
-│   └── api/              # Backend + API internal (Python 3.12, FastAPI, Pydantic v2, psycopg[binary])
-├── services/
-│   └── engine/           # Python engine (Python 3.12, uv, httpx, trafilatura, pyyaml, openai SDK, loguru)
-│       └── config/
-│           └── keywords.yaml  # Matriks keyword lomba & query loker (rencana saat scaffold)
-├── db/
-│   ├── migrations/       # File migrasi SQL PostgreSQL + pgvector
-│   └── seeds/            # Seed data dummy (prodi, akun, mahasiswa, daftar crawl_sources)
-├── docs/                 # Dokumentasi produk, arsitektur, schema, UI, struktur, crawler/WA, dan API
-│   ├── README.md
-│   ├── blueprint.md
-│   ├── prd.md
-│   ├── arsitektur.md
-│   ├── database-schema.md
-│   ├── crawler-dan-wa.md
-│   ├── api.md
-│   ├── ui-dan-halaman.md
-│   └── struktur-proyek.md
-├── .env.example          # Template variabel environment lokal
-└── README.md
-```
+- `student`: rekomendasi lomba dan magang/loker dengan kecocokan terbaik di atas dan opsi bidang lain di bawah; hasil tetap tersedia untuk profil kosong. Mendapat analisis skill-gap dan saran belajar/pengalaman, mencari dosen `open_to_supervision = true` serta rekan `open_to_discovery = true`, dan mengubah profil/privasi melalui konfirmasi.
+- `lecturer`: mencari peluang untuk dibagikan dan mahasiswa opt-in untuk riset, proyek, atau lomba.
+- `stakeholder`: setelah disetujui `admin_cdc`, mencari kandidat proyek yang membuka profil. Hasil dapat memuat skill, pengalaman, portofolio/karya, sertifikat, serta `public_contact`. Profil Private tidak pernah ditampilkan.
+- `admin_cdc`: mengelola lomba dan approval, Quick-Paste URL/teks, broadcast WhatsApp, sumber crawler, arsip loker salah, dan persetujuan stakeholder.
 
-## Fase Implementasi (V1 vs V2)
+## 3. Teknologi (Tech Stack)
 
-| Aspek | V1 (Pilot) | V2 (Lanjutan) |
-| --- | --- | --- |
-| Pengguna | `student`, `admin_cdc` | Tambah `lecturer` & `stakeholder` eksternal |
-| Data profil & akademik | Seed data dummy lokal (`db/seeds/`, belum ada API SIAKAD eksternal) | Impor CSV/Excel atau integrasi SIAKAD resmi bila kampus siap |
-| Eksplorasi peluang | Feed/filter SQL langsung + AI Chat read-only | Sama, diperluas dengan pencarian dosen & rekan |
-| Loker / magang | Karirhub, RSS, JSON-LD publik; Google Jobs API untuk LinkedIn/Jobstreet penuh opsional | Tambah sumber sesuai kebutuhan CDC |
-| Lomba | Agregator publik + `ddg_free` + `crawl_seen_urls` + Quick-Paste; Search API komersial opsional | Ekspansi keyword, jadwal, dan sumber lanjutan |
-| Profil & opt-in | 1 profil mahasiswa + 1 toggle `open_to_discovery` | Flag opt-in terpisah, `discovery_summary` bebas-PII, `lecturers`, `audit_events` |
-| Pengumuman | WhatsApp `manual`/share link atau Telegram Bot gratis; WA Gateway opsional | Pengiriman terjadwal otomatis bila integrasi grup terverifikasi |
+- **Monorepo berbasis folder**: UI, API, engine, migrasi, seed, dan dokumentasi berada dalam satu repositori agar perubahan lintas komponen dapat ditinjau bersama.
+- **Database**: PostgreSQL 16 + `pgvector`; pencarian teks PostgreSQL dapat menjadi baseline, dan pencarian hybrid memakai vector saat embedding diaktifkan.
+- **Engine**: Python 3.12 untuk crawler, ekstraksi, dan worker.
+- **Web dan API**: stack final ditetapkan saat scaffold. Rancangan awal di dokumen arsitektur/API menyebut Next.js/React dan FastAPI/Python; keduanya belum merupakan implementasi saat ini.
+- **LLM dan integrasi**: adapter dapat dikonfigurasi; key/API eksternal tidak dianggap tersedia secara default.
 
-## Setup Lokal
-
-### Prasyarat
+## 4. Prasyarat Sistem (System Prerequisites)
 
 - Git
-- Docker Desktop (atau PostgreSQL 16 lokal dengan ekstensi `pgvector`)
-- Node.js 20+ untuk `apps/web` (TypeScript / Next.js + React)
-- Python 3.12 + [`uv`](https://docs.astral.sh/uv/) untuk `apps/api` (FastAPI) dan `services/engine`
+- Docker Desktop, atau PostgreSQL 16 dengan ekstensi `pgvector`
+- Node.js 20+ untuk rencana `apps/web`
+- Python 3.12 dan `uv` untuk rencana `apps/api` serta `services/engine`
 
-V1 dapat berjalan tanpa API key berbayar: gunakan PostgreSQL FTS (`search_tsv`, `EMBEDDING_ENABLED=false`) dan Ollama lokal atau free-tier LLM. `pgvector`, Search API komersial, OpenAI, dan WA Gateway hanya diperlukan bila memilih adapter berbayar/embedding.
+## 5. Variabel Lingkungan (Environment Variables)
 
-### 1. Clone & Siapkan Environment
+Salin template [`.env.example`](.env.example) menjadi `.env` dan isi hanya nilai lokal yang diperlukan. Variabel mencakup koneksi database, sesi, konfigurasi LLM/embedding, crawler, dan WhatsApp. Untuk approval manual, gunakan `WA_DELIVERY_MODE=manual` atau `WA_REQUIRE_APPROVAL=true`. Jangan commit `.env` atau kredensial.
+
+## 6. Mulai (Getting Started)
+
+### Clone dan siapkan environment
 
 ```bash
 git clone https://github.com/git-bjoand/CampusGrow-in.git
@@ -89,9 +67,7 @@ cd CampusGrow-in
 cp .env.example .env
 ```
 
-Sesuaikan `DATABASE_URL` dan `SESSION_SECRET` di `.env`. Untuk mode Rp0, set `EMBEDDING_ENABLED=false`, arahkan konfigurasi LLM ke Ollama lokal atau free-tier, dan gunakan sumber publik/`ddg_free` serta Quick-Paste. `LLM_API_KEY` dan `SEARCH_API_KEY` tidak wajib; Google Jobs API dan Search API komersial opsional.
-
-### 2. Jalankan PostgreSQL + pgvector
+### Jalankan PostgreSQL + pgvector
 
 ```bash
 docker run -d --name campusgrow-db \
@@ -102,30 +78,77 @@ docker run -d --name campusgrow-db \
   pgvector/pgvector:pg16
 ```
 
-Setelah container aktif, terapkan rancangan schema dari [docs/database-schema.md](docs/database-schema.md) ke file migrasi pertama di `db/migrations/`, lalu isi data dummy awal di `db/seeds/`.
+Atur `DATABASE_URL` di `.env`. Terapkan migrasi SQL dari `db/migrations/`, lalu muat data sintetis dari `db/seeds/`. Referensi skema ada di [docs/database-schema.md](docs/database-schema.md). Migrasi dan seed executable belum tersedia/terverifikasi selama scaffold belum dibuat.
 
-### 3. Jalankan Layanan
-
-Kode di `apps/web`, `apps/api`, dan `services/engine` belum di-scaffold. Setelah scaffold dibuat, alur lokal yang direncanakan:
+### Layanan yang direncanakan
 
 ```bash
-# Python backend & engine (apps/api + services/engine)
-uv sync
-
-# Frontend UI (apps/web)
+# Dari root, setelah file proyek masing-masing tersedia
+cd apps/api && uv sync
 cd apps/web && npm install
+cd services/engine && uv sync
 ```
 
-Perintah `dev` dan runner worker per layanan akan dilengkapi di bagian ini saat kode mulai dibuat.
+Perintah start/dev belum ditentukan. Lokasi tanggung jawab: `apps/web` untuk UI, `apps/api` untuk auth/API, `services/engine` untuk crawler dan worker, `db/migrations` untuk SQL, `db/seeds` untuk dummy data.
+
+## 7. Contoh Penggunaan (Usage Example)
+
+1. **Mahasiswa** masuk lalu bertanya, “Lomba teknologi yang masih buka apa yang paling cocok, dan opsi bidang lain apa?” Chat menampilkan hasil berurutan, langkah agen, dan kartu dari DB. Pertanyaan “kalau magang data analyst kurangnya apa?” menghasilkan gap serta saran belajar/pengalaman.
+2. **Dosen** meminta peluang yang cocok untuk dibagikan, lalu mencari mahasiswa yang memilih `open_to_discovery = true` untuk riset atau lomba.
+3. **Stakeholder** setelah akunnya disetujui admin menjelaskan kebutuhan website. Kandidat yang tampil hanya mahasiswa Public, lengkap dengan informasi profil yang tersedia dan `public_contact`.
+4. **Admin CDC** memeriksa lomba dengan confidence sedang, membaca `eligibility_quote`, lalu memilih **Approve & Kirim WA** atau **Reject**. Kandidat confidence tinggi hanya diproses otomatis jika kelayakan kampus dan field wajib lengkap; mode manual dapat memaksa review.
+
+## 8. Kredensial Demo (Demo Credentials)
+
+Berikut **akun dummy yang direncanakan**, bukan kredensial yang sudah dipastikan tersedia. Nilai email/password final harus dibaca dari seed yang dibuat di `db/seeds/`; jangan memakai password contoh sebagai nilai nyata.
+
+| Role | Email seed | Password seed | Catatan |
+| --- | --- | --- | --- |
+| `student` | ditentukan di seed | ditentukan di seed | Profil sintetis; discovery Private secara default. |
+| `lecturer` | ditentukan di seed | ditentukan di seed | Profil dosen sintetis. |
+| `stakeholder` | ditentukan di seed | ditentukan di seed | Akun belum aktif sampai disetujui `admin_cdc`. |
+| `admin_cdc` | ditentukan di seed | ditentukan di seed | Akses operasional CDC. |
+
+## 9. Lisensi & Apresiasi (License & Acknowledgments)
+
+**Lisensi: MIT (placeholder).** Tambahkan file lisensi resmi sebelum distribusi; status lisensi belum ditetapkan melalui file LICENSE.
+
+Pengembangan dokumentasi dan rancangan ini menggunakan bantuan AI. Hasilnya perlu ditinjau dan diverifikasi oleh tim; bantuan AI tidak menggantikan keputusan, pengujian, maupun tanggung jawab manusia.
+
+## Struktur Monorepo
+
+```text
+CampusGrow-in/
+├── apps/
+│   ├── web/                 # UI web, belum di-scaffold
+│   └── api/                 # API internal, belum di-scaffold
+├── services/
+│   └── engine/              # Python crawler dan worker, belum di-scaffold
+├── db/
+│   ├── migrations/          # Migrasi PostgreSQL + pgvector
+│   └── seeds/               # Data prodi, akun, mahasiswa, dosen, dan sumber sintetis
+├── docs/
+│   ├── README.md
+│   ├── blueprint.md
+│   ├── prd.md
+│   ├── arsitektur.md
+│   ├── database-schema.md
+│   ├── crawler-dan-wa.md
+│   └── api.md
+├── .env.example
+└── README.md
+```
 
 ## Dokumentasi
 
-- [docs/README.md](docs/README.md) — Indeks dokumentasi
-- [docs/blueprint.md](docs/blueprint.md) — Misi, pengalaman pengguna, dan roadmap V1/V2
-- [docs/prd.md](docs/prd.md) — Role, kebutuhan fungsional (`FR-01` s.d. `FR-10`), dan risiko
-- [docs/arsitektur.md](docs/arsitektur.md) — Arsitektur monorepo, aliran data, kontrak akses, dan keamanan
-- [docs/database-schema.md](docs/database-schema.md) — Schema SQL 3NF V1, ekstensi V2, seed dummy, dan uji constraint
-- [docs/crawler-dan-wa.md](docs/crawler-dan-wa.md) — Platform loker, matriks keyword lomba, skema ekstraksi AI, dan Bot WA
-- [docs/api.md](docs/api.md) — Kontrak endpoint API internal `apps/api` (tanpa API eksternal kampus)
-- [docs/ui-dan-halaman.md](docs/ui-dan-halaman.md) — Peta UI dan halaman aplikasi
-- [docs/struktur-proyek.md](docs/struktur-proyek.md) — Rincian struktur dan tanggung jawab proyek
+| Dokumen | Cakupan |
+| --- | --- |
+| [Indeks dokumentasi](docs/README.md) | Urutan bacaan dan ringkasan dokumen. |
+| [Blueprint produk](docs/blueprint.md) | Masalah, permukaan produk, perjalanan role, HITL, roadmap. |
+| [PRD](docs/prd.md) | FR-01 sampai FR-11, kriteria demo, dan out-of-scope. |
+| [Arsitektur](docs/arsitektur.md) | Komponen, aliran data, role, dan batas akses. |
+| [Database schema](docs/database-schema.md) | Tabel, constraint, field, dan seed sintetis. |
+| [Crawler dan WhatsApp](docs/crawler-dan-wa.md) | Sumber, ekstraksi, confidence, dan state broadcast. |
+| [API](docs/api.md) | Kontrak API internal dan batas integrasi kampus. |
+| [UI dan halaman](docs/ui-dan-halaman.md) | Rancangan halaman serta alur antarmuka. |
+| [Struktur proyek](docs/struktur-proyek.md) | Tanggung jawab folder dan komponen. |
