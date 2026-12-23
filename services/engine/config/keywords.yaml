@@ -1,0 +1,47 @@
+jobs_queries:
+  - "magang mahasiswa indonesia"
+  - "internship indonesia"
+  - "fresh graduate indonesia"
+  - "entry level indonesia"
+  - "data analyst intern indonesia"
+  - "software engineer intern indonesia"
+  - "marketing intern indonesia"
+
+public_feeds:
+  - slug: karirhub
+    kind: json_api
+    url: "https://karirhub.kemnaker.go.id/"
+    enabled: true
+  - slug: cdc-rss
+    kind: rss
+    url: "https://cdc.example.ac.id/feed"
+    enabled: false # Ganti dengan feed CDC yang telah diverifikasi.
+  - slug: public-jsonld
+    kind: jsonld
+    enabled: true
+
+competition_negative_terms:
+  - "-pemenang"
+  - '-"juara 1"'
+  - '-"selamat kepada"'
+  - '-"khusus siswa"'
+  - '-"khusus SMA"'
+  - '-"khusus SMP"'
+
+competition_keyword_groups:
+  umum_nasional:
+    - '"lomba mahasiswa" pendaftaran nasional'
+    - '"kompetisi mahasiswa" nasional "open registration"'
+  teknologi_it_data:
+    - '(hackathon OR "CTF" OR "data science competition") mahasiswa pendaftaran'
+    - '"competitive programming" mahasiswa lomba'
+  bisnis_ekonomi:
+    - '("business plan competition" OR "business case competition") mahasiswa'
+  riset_lkti_esai:
+    - '("LKTI nasional" OR "essay competition" OR "call for paper") mahasiswa'
+  desain_media_debat:
+    - '("lomba UI/UX" OR "poster competition" OR "debat mahasiswa") nasional'
+  sains_teknik_hukum:
+    - '("kompetisi robotika" OR "moot court" OR "engineering competition") mahasiswa'
+  dork_panitia:
+    - '(site:linktr.ee OR site:s.id OR filetype:pdf) (guidebook OR juknis) "lomba mahasiswa"'
