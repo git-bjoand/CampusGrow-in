@@ -1,6 +1,6 @@
 # Rancangan UI, Menu Profil & Admin Panel: CampusGrow-in
 
-Dokumen acuan UI V1 dan batas ekstensi V2. Ini rancangan fungsional tanpa arahan identitas visual; draft tanpa direction. Dial rancangan: ENERGY 1 / RHYTHM 1 / MOTION 1. Utamakan keterbacaan, hirarki berdasarkan tugas, dan tanpa animasi selain state interaksi.
+Dokumen acuan UI V1 dan batas ekstensi V2. Ini rancangan fungsional tanpa arahan identitas visual. Utamakan keterbacaan, hirarki berdasarkan tugas, dan tanpa animasi selain state interaksi.
 
 ## 1. Prinsip Antarmuka
 

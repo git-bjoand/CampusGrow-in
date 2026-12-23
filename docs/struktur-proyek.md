@@ -222,6 +222,7 @@ dependencies = [
   "httpx>=0.27",
   "loguru>=0.7",
   "openai>=1.40",
+  "pypdf>=4.0",
   "psycopg[binary,pool]>=3.2",
   "pgvector>=0.3",
   "pydantic>=2.8",
@@ -376,6 +377,7 @@ def pg_try_advisory_lock(conn: Connection, lock_key: int) -> bool:
 from collections.abc import Sequence
 
 from psycopg import Connection
+from psycopg.rows import dict_row
 
 
 def search_competitions(
@@ -397,7 +399,8 @@ def search_competitions(
             ORDER BY score DESC, deadline_at ASC
             LIMIT %s
         """
-        rows = conn.execute(sql, (query, query, limit)).fetchall()
+        with conn.cursor(row_factory=dict_row) as cur:
+            rows = cur.execute(sql, (query, query, limit)).fetchall()
     else:
         sql = """
             SELECT id, title, content,
@@ -416,7 +419,8 @@ def search_competitions(
             LIMIT %s
         """
         vector = list(query_embedding)
-        rows = conn.execute(sql, (query, vector, query, vector, limit)).fetchall()
+        with conn.cursor(row_factory=dict_row) as cur:
+            rows = cur.execute(sql, (query, vector, query, vector, limit)).fetchall()
 
     return [dict(row) for row in rows]
 ```
