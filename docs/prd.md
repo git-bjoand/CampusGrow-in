@@ -1,72 +1,78 @@
-# PRD: Campus Talent Intelligence
+# PRD: CampusGrow-in
 
-> Status: rancangan pilot satu kampus. Scope mengacu pada [blueprint](../blueprint_produk_campus_talent_opportunity_intelligence_1.md).
+> Status: rancangan monorepo satu kampus dengan pemisahan tegas antara **V1 (Pilot)** dan **V2 (Lanjutan)**. V1 memakai Skema Alternatif Awal Rp0 dan tidak mewajibkan anggaran API berbayar. Mengacu pada [blueprint](blueprint.md).
 
-## 1. Tujuan produk
+## 1. Tujuan Produk
 
-Mempermudah mahasiswa menemukan peluang nyata untuk mengembangkan pengalaman dan karier, membantu dosen menemukan peluang dan rekan kolaborasi, serta membantu pihak luar menemukan talenta kampus. Kampus mengelola layanan sebagai bagian dari pembinaan mahasiswa dan pusat karier.
+Mempermudah mahasiswa menemukan peluang nyata (lomba, magang, loker) untuk mengembangkan pengalaman dan karier, serta secara bertahap membantu dosen dan pihak luar menemukan talenta kampus. Kampus mengelola layanan sebagai bagian dari pembinaan mahasiswa dan pusat karier (CDC).
 
-Dua keluaran utama: AI Chat di aplikasi web dan Live Announcement lomba pada grup WhatsApp resmi. Chat menghasilkan daftar peluang/talenta, bukan hanya jawaban teks; WhatsApp hanya mengirim pemberitahuan.
+## 2. Pengguna dan Akses
 
-## 2. Pengguna dan akses
-
-| Role | Kebutuhan |
-| --- | --- |
-| `student` | Rekomendasi personal dan pencarian bebas lomba, magang, loker; menemukan dosen/rekan yang terbuka untuk kolaborasi. |
-| `lecturer` | Rekomendasi dan eksplorasi peluang berdasarkan bidang sendiri; pencarian mahasiswa untuk riset, proyek dan lomba. |
-| `stakeholder` | Menjelaskan kebutuhan talenta dan melihat ringkasan kandidat yang bersedia ditemukan. Pencarian aktif setelah akun disetujui kampus; tindak lanjut melalui CDC. |
-| `admin_cdc` | Mengimpor data resmi, menyetujui akses stakeholder, memperbaiki/menonaktifkan peluang dan memantau pengiriman. |
-
-Publik tanpa akun dapat mengetahui layanan dan mengajukan akses stakeholder, bukan menjelajahi database mahasiswa. Kampus memutuskan siapa yang berhak memakai data internal; akun internal tidak memberi hak membaca seluruh data akademik.
-
-## 3. Kebutuhan pilot dan acceptance criteria
-
-| ID | Kebutuhan | Kriteria penerimaan |
+| Role | Fase | Kebutuhan Utama |
 | --- | --- | --- |
-| FR-01 | Identitas resmi dan profil mandiri | Impor CSV/Excel mahasiswa/dosen memperbarui identitas resmi tanpa menimpa profil mandiri. Pengguna tidak dapat mengubah identitas resmi sendiri. |
-| FR-02 | Ingestion loker/magang | Crawler mengambil listing lintas bidang dari sumber yang diizinkan secara berkala, tanpa AI Agent atau profil pengguna. Data usang/tutup tidak muncul. |
-| FR-03 | Ingestion lomba selektif | Worker menemukan calon lomba lewat Google Search dan situs penyelenggara, mengekstrak bagian penting, serta menyimpan lomba yang masih relevan dan bisa diikuti mahasiswa kampus. Syarat kampus ambigu tidak dipublikasikan otomatis. |
-| FR-04 | Personalisasi tanpa mengunci bidang | Rekomendasi awal mengutamakan profil. Pencarian eksplisit lintas bidang mengikuti pertanyaan pengguna; tersedia pilihan semua bidang/tanpa personalisasi dan urutan terbaru/deadline. Profil kosong tetap mendapat hasil. |
-| FR-05 | Chat berbasis database | Chat hanya menggunakan data tersimpan melalui fungsi pencarian baca. Daftar hasil memiliki judul/profil ringkas, alasan berbasis data, deadline bila tersedia dan tautan asli. Jika tidak ada hasil, AI tidak browsing atau mengarang. |
-| FR-06 | Kelayakan | Hasil rekomendasi tidak memasukkan peluang kedaluwarsa atau lomba yang tidak dapat diikuti mahasiswa kampus ini. Syarat pribadi yang diketahui tidak terpenuhi disaring dari daftar rekomendasi; syarat yang belum bisa dipastikan dijelaskan, bukan dijanjikan lolos. |
-| FR-07 | Pencarian talenta internal | Dosen mencari mahasiswa berdasarkan kebutuhan dan mahasiswa mencari rekan/dosen berdasarkan topik. Hanya profil dengan izin yang sesuai muncul; tidak ada skor akademik rekaan atau keputusan seleksi otomatis. |
-| FR-08 | Pencarian talenta eksternal | Akun yang belum disetujui ditolak backend. Kandidat harus memberi izin tampil eksternal; API dan LLM hanya menerima ringkasan aman. Tindak lanjut melalui kontak resmi CDC di luar aplikasi. |
-| FR-10 | Live Announcement satu arah | Lomba aktif yang memenuhi syarat kampus dan sedang buka dapat diumumkan tanpa approval per pesan. Template dirender dari tabel lomba. Catat pengiriman untuk mencegah duplikasi. Tidak menerima chat grup atau memakai LLM. Jika integrasi grup belum tersedia, pengelola memakai template tersebut secara manual. |
-| FR-11 | Kurasi pengecualian | Admin dapat memperbaiki informasi yang meragukan dan menonaktifkan peluang yang salah. Tidak perlu workflow laporan pengguna atau approval seluruh hasil crawler. |
-| FR-12 | Hak akses dan audit | Identitas berasal dari session server, tool dibatasi role, dan pencarian serta perubahan sensitif tercatat tanpa menyimpan PII berlebihan. |
+| `student` | V1 | Melihat Feed & rekomendasi personal, bertanya lewat AI Chat, dan mengelola profil mandiri. *(Pencarian dosen/rekan aktif di V2.)* |
+| `admin_cdc` | V1 | Kurasi draft lomba/quick-paste, nonaktifkan peluang salah, pantau status crawler, kelola pengumuman WA. *(Impor resmi & approval stakeholder aktif di V2.)* |
+| `lecturer` | V2 | Rekomendasi/eksplorasi peluang sesuai keahlian; pencarian mahasiswa untuk riset, proyek, dan lomba. |
+| `stakeholder` | V2 | Mencari ringkasan talenta eksternal opt-in setelah akun disetujui admin; tindak lanjut lewat CDC. |
 
-## 4. Perilaku rekomendasi
+Publik tanpa akun hanya dapat melihat informasi layanan (dan mengajukan akses stakeholder pada V2), tidak dapat menjelajahi database mahasiswa. Identitas dan role selalu berasal dari session server.
 
-- Pertanyaan seperti "lomba apa yang cocok buat saya?" menggunakan profil sebagai konteks pencarian. Profil berisi minat yang dapat diubah, skill dan pengalaman; riwayat partisipasi bukan batas permanen.
-- Pertanyaan seperti "cari lomba bisnis" menggunakan maksud pertanyaan sebagai prioritas. Jangan menambahkan filter bidang AI/game hanya karena profil pengguna.
-- Daftar umum tidak bergantung pada kemiripan embedding; pengguna dapat melihat peluang aktif lintas bidang dengan pagination. Minat dan kemiripan semantik merupakan sinyal ranking, bukan syarat kelayakan.
-- Untuk loker, pengalaman/jenjang dapat membantu ranking dan menjelaskan kesenjangan kemampuan. Tidak ada asumsi semester minimum atau larangan jabatan senior yang dibuat aplikasi tanpa dasar listing. Untuk lomba, syarat penyelenggara seperti kampus, jenjang atau semester adalah batas nyata jika diketahui.
-- AI tidak menjamin penerimaan, kemenangan atau kecocokan persentase. Tampilkan alasan sederhana yang dapat diperiksa dari profil dan sumber.
+## 3. Kebutuhan Fungsional & Kriteria Penerimaan
 
-## 5. Tanggung jawab dan prasyarat kampus
+| ID | Kebutuhan | Fase | Kriteria Penerimaan |
+| --- | --- | --- | --- |
+| FR-01 | Data dummy & profil mandiri | V1 | Data program studi, akun, dan identitas akademik mahasiswa memakai seed data dummy (`db/seeds/`). Field akademik tetap read-only dari sisi mahasiswa, sementara profil mandiri (`interests`, `skills`, `experiences`, `open_to_discovery`) bisa diubah lewat API internal. Tidak ada integrasi API SIAKAD eksternal di V1. |
+| FR-02 | Ingestion loker/magang lintas platform | V1 | `services/engine` mengambil listing melalui Karirhub, RSS, dan JSON-LD publik tanpa bypass login/CAPTCHA. Google Jobs API untuk cakupan LinkedIn/Jobstreet penuh adalah adapter opsional saat anggaran tersedia. Menyimpan `platform_origin`, dedup lintas portal, dan hanya mempublikasikan listing dengan `valid_until` jelas. |
+| FR-03 | AI Crawler Lomba by Keyword + Quick-Paste | V1 | Worker memakai agregator sumber publik dan `ddg_free` dengan matriks keyword lintas jurusan + operator negatif, menyaring URL berulang via `crawl_seen_urls`, dan mengekstrak JSON via Ollama lokal atau free-tier LLM. Kandidat confidence tinggi + syarat lengkap auto-publish; kandidat ambigu ditahan sebagai `'draft'`. Panel admin menyediakan Quick-Paste teks/URL. Search API komersial opsional saat anggaran tersedia. |
+| FR-04 | Feed/filter SQL & personalisasi tanpa mengunci bidang | V1 | Halaman Feed memakai query SQL langsung (filter jenis, lokasi, platform, kategori, urutan terbaru/deadline, pagination) tanpa LLM. Rekomendasi AI Chat mengutamakan profil; pertanyaan eksplisit lintas bidang mengikuti permintaan pengguna. Profil kosong tetap mendapat hasil. |
+| FR-05 | AI Chat read-only berbasis database | V1 | Chat hanya memanggil fungsi baca database (`search_jobs`, `search_competitions` di V1). Kartu hasil (`items[]`) selalu dibangun backend dari DB (judul, ringkasan, alasan berbasis data, deadline bila ada, tautan asli). Jika kosong, AI tidak browsing atau mengarang. |
+| FR-06 | Kelayakan & ketepatan waktu | V1 | Peluang kedaluwarsa atau lomba khusus kampus lain tidak muncul di rekomendasi. Tanggal buka (`opens_at`) boleh `NULL`; jika terisi di masa depan, lomba belum masuk daftar buka sekarang. Syarat pribadi yang belum pasti dijelaskan apa adanya, bukan dijanjikan lolos. |
+| FR-07 | Live Announcement satu arah | V1 | Lomba `'published'` yang layak untuk kampus dan belum melewati deadline otomatis masuk antrean `whatsapp_broadcasts` dengan template ter-render dari `competitions` (tanpa LLM). Mendukung WhatsApp `manual` (salin/share link & tandai terkirim) atau Telegram Bot gratis; WA Gateway berbayar opsional. |
+| FR-08 | Kurasi pengecualian admin | V1 | Admin dapat menambah draft lomba (Quick-Paste), meninjau draft AI Crawler, memperbaiki syarat/tanggal/tautan, mengarsipkan peluang yang salah, serta memantau `crawl_sources` dan `whatsapp_broadcasts`. Tidak ada approval wajib untuk setiap hasil crawler loker. |
+| FR-09 | Pencarian dosen pembimbing & rekan | V2 | Mahasiswa dapat mencari dosen (`open_to_supervision`) dan rekan lomba (`open_to_competition`); dosen dapat mencari mahasiswa (`open_to_research`/`open_to_competition`). Komunikasi dan pembentukan tim berlangsung di luar aplikasi. |
+| FR-10 | Pencarian talenta stakeholder & audit | V2 | Akun stakeholder yang belum `is_active = true` ditolak backend. Backend & LLM hanya menerima `discovery_summary` bebas-PII dari mahasiswa yang `open_to_work = true`. Perubahan akses, opt-in, dan pencarian sensitif dicatat di `audit_events` tanpa menyimpan profil mentah. |
 
-- Tunjuk pemilik operasional (CDC/kemahasiswaan), pengelola data, kurator peluang serta penanggung jawab WhatsApp.
-- Sediakan data SIAKAD yang memang dibutuhkan, metode login resmi, daftar nama/alias kampus dan kebijakan pembukaan data kepada pihak luar.
-- Sediakan grup pengumuman dan akses sumber yang sah, termasuk jalur Google Search yang diizinkan. Uji kemampuan integrasi pengiriman ke grup pada akun kampus sebelum otomatisasi.
-- Tetapkan anggaran LLM/embedding, kebijakan retensi dan penghapusan data, serta jadwal kurasi. Data privat tidak dikirim ke penyedia model tanpa persetujuan dan pengaturan pemrosesan yang sesuai.
+## 4. Perilaku Rekomendasi
 
-## 6. Evaluasi pilot
+- **Pertanyaan personal** (*"lomba apa yang cocok buat saya?"*): gunakan `interests`, `skills`, dan `experiences` pengguna untuk membentuk query semantik/ranking.
+- **Pertanyaan eksplisit** (*"cari lomba bisnis"* atau *"magang desain di Bandung"*): prioritaskan maksud pertanyaan; jangan memfilter atau menenggelamkan hasil karena profil lama.
+- **Daftar umum**: gunakan SQL metadata langsung dengan pagination di halaman Feed, tanpa ambang kemiripan embedding.
+- **Kejujuran data**: skill/minat bersifat teks bebas (tanpa taksonomi global atau verifikasi sertifikat). Jangan tampilkan persentase kecocokan buatan atau menjamin lolos seleksi. Jika skill di listing tidak tercatat di profil, nyatakan *"belum tercatat"*, bukan *"tidak mampu"*.
+- **Aturan loker vs lomba**: jangan mengarang syarat semester/jenjang loker tanpa dasar listing. Untuk lomba, syarat penyelenggara (`eligibility`) adalah batas nyata bila diketahui.
 
-Uji dengan sampel peluang dan profil nyata yang diizinkan: apakah hasil masih aktif, sesuai pertanyaan, tidak mengunci bidang, dan apakah pengumuman terkirim tanpa duplikat. Pantau biaya model dan kesehatan crawler lewat log biasa. Tidak perlu dashboard metrik khusus.
+## 5. Tanggung Jawab & Prasyarat Kampus
 
-## 7. Scope lanjutan dan yang dikeluarkan
+- Menunjuk pemilik operasional (CDC/kemahasiswaan), kurator lomba, dan penanggung jawab grup WhatsApp.
+- Menyediakan daftar nama/alias kampus, zona waktu, kontak resmi CDC, dan kebijakan privasi (UU PDP).
+- V1 dapat berjalan tanpa API berbayar memakai sumber publik, PostgreSQL FTS `tsvector`, dan Ollama lokal atau free-tier. Anggaran LLM/embedding, Search API komersial, dan Google Jobs API hanya diperlukan bila memilih adapter berbayar.
+- *(V2)* Menyediakan data resmi SIAKAD untuk menggantikan seed data dummy.
 
-- Di luar scope: parsing CV, verifikasi sertifikat, guidebook RAG per halaman, multi-campus SaaS, taxonomy skill, scoring berbobot, cache ranking, histori rekrutmen, inbox undangan, manajemen tim/proyek/bimbingan, laporan pengguna terstruktur, analitik khusus dan approval tiap broadcast.
-- Tetap ada pencarian rekan sesuai role, dosen dan talenta. Pendaftaran, komunikasi dan kegiatan lanjutan terjadi di sumber resmi atau di luar platform. Crawler lomba boleh memakai AI untuk pemilihan kandidat sumber dan ekstraksi dengan batas pencarian, bukan agen yang menjelajah web tanpa batas.
+## 6. Evaluasi Pilot (V1)
 
-## 8. Risiko yang harus diterima atau dikurangi
+Uji dengan sampel peluang dan profil mahasiswa dummy:
+- Apakah peluang dari crawler (loker lintas platform & lomba by keyword) masih aktif, akurat, dan tautannya valid?
+- Apakah pertanyaan lintas bidang tidak terkunci pada minat historis?
+- Apakah antrean `whatsapp_broadcasts` ter-render rapi tanpa duplikat dan waktu kurasi draft tetap ringan?
+- Pantau biaya token LLM/Search API dan kesehatan worker melalui `crawl_sources` serta log standar.
+
+## 7. Di Luar Scope (Out of Scope)
+
+- **Integrasi API ke SIAKAD atau sistem eksternal kampus** (saat ini memakai seed data dummy di `db/seeds/`).
+- Parsing CV otomatis, verifikasi sertifikat, dan RAG dokumen guidebook per halaman.
+- Multi-campus SaaS, taksonomi/kamus alias skill global, rumus scoring berbobot, dan cache ranking.
+- Sistem rekrutmen, histori lamaran, inbox undangan, manajemen tim/bimbingan/proyek, workflow laporan pengguna, dan analitik khusus.
+- Approval manual untuk setiap broadcast atau setiap item crawler loker.
+- Otomasi bypass login, CAPTCHA, Turnstile, atau rate limit portal pihak ketiga.
+
+## 8. Risiko dan Mitigasi
 
 | Risiko | Mitigasi |
 | --- | --- |
-| LinkedIn, Jobstreet dan portal lain membatasi akses | Gunakan API/feed/izin yang sesuai jika tersedia, halaman karier resmi atau sumber alternatif. Jangan mengakali login, CAPTCHA atau rate limit. Tidak menjanjikan semua listing dari setiap platform. |
-| Tanggal atau syarat lomba tidak jelas | Filter murah lebih dulu, verifikasi sumber resmi, tahan kasus ambigu untuk kurasi. HTTP 200 bukan bukti pendaftaran masih buka. |
-| Profil kurang lengkap atau salah | Pencarian umum tetap bekerja; pengalaman mandiri tidak dianggap sudah terverifikasi. Jangan menilai kemampuan dari nama prodi saja. |
-| Bias personalisasi | Pertanyaan pengguna mengalahkan minat historis; tersedia daftar tanpa personalisasi dan pencarian lintas bidang. |
-| WhatsApp tidak mendukung pengiriman ke grup tujuan | Uji kemampuan akun/integrasi sebelum otomatisasi, gunakan pengiriman manual sebagai jalur pilot; jangan bergantung pada konektor tidak resmi. |
-| Kebocoran atau penyalahgunaan data talenta | Izin opt-in per penggunaan, verifikasi akun luar, redaksi sebelum retrieval ke LLM, rate limit, audit dan pencabutan akses; terapkan kebijakan UU PDP kampus. |
-| Biaya dan beban kurator | Batasi sumber, frekuensi dan ukuran dokumen menurut kebutuhan; lakukan ekstraksi/embedding ulang hanya saat konten berubah; ukur sebelum memperluas. |
+| LinkedIn, Jobstreet, dan portal lain membatasi scraping langsung | Mulai dari Karirhub, RSS, dan JSON-LD publik; Google Jobs API untuk cakupan penuh bersifat opsional berbayar. Jangan mengakali anti-bot/login. |
+| Lomba dari keyword tercampur berita pemenang atau lomba SMA | Pakai operator negatif wajib, pre-filter regex, `crawl_seen_urls` untuk mencegah LLM ulang, dan tahan kasus ambigu sebagai `'draft'`. |
+| Lomba hanya rilis di Instagram / poster gambar | Gunakan fitur Quick-Paste Admin yang memakai ulang ekstraktor LLM yang sama. |
+| WhatsApp API resmi tidak mendukung kirim ke grup biasa | Gunakan `WA_DELIVERY_MODE=manual` (copy/mark-sent dari `whatsapp_broadcasts`) di V1; jangan mengandalkan konektor tidak resmi yang rawan ban. |
+| Friksi pengisian profil mahasiswa | V1 cukup 1 profil + 1 toggle opt-in; profil kosong tetap dapat menjelajahi peluang. |
+| Bias personalisasi | Pertanyaan eksplisit mengalahkan profil; Feed umum tersedia tanpa personalisasi. |
+| Kebocoran PII pada fitur stakeholder (V2) | Tunda ke V2; pisahkan `discovery_summary` bebas-PII, saring di backend sebelum masuk ke LLM, terapkan rate limit dan `audit_events`. |
+| Biaya model & kuota Search API | V1 memakai FTS `tsvector`, Ollama lokal/free-tier, agregator publik/`ddg_free`, dan Quick-Paste. Search API komersial dan embedding berbayar opsional; cache URL di `crawl_seen_urls` dan buat ulang embedding hanya saat `content_hash` berubah. |

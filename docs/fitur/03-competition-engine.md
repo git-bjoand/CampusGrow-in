@@ -1,9 +1,0 @@
-# 03: Ingestion lomba yang bisa diikuti kampus
-
-1. Saat jadwal berjalan, cari calon lomba lewat Google Search dengan jalur akses yang diizinkan. Gunakan kueri lintas bidang, bervariasi menurut waktu dan jenis lomba, bukan minat pengguna. Kalender kampus dan situs penyelenggara dapat melengkapi hasil. Batasi jumlah hasil yang diperiksa; snippet pencarian bukan sumber akhir.
-2. Ambil judul, deskripsi pendek, tanggal dan petunjuk peserta dari listing/metadata. Buang kandidat yang jelas tutup atau internal kampus lain sebelum membuka detail. Jangan menyusuri semua halaman atau membaca seluruh HTML dengan LLM.
-3. Untuk kandidat yang masuk akal, buka sumber penyelenggara dan ambil bagian syarat, tanggal dan tautan daftar. AI boleh membantu memilih kandidat atau mengekstrak fakta jadi field. Pakai poster/OCR atau PDF resmi hanya bila syarat atau tanggal tidak ada di teks. Tidak perlu agen penjelajah bebas atau mengunduh semua poster.
-4. Catat kutipan/bukti bahwa setidaknya sebagian mahasiswa kampus dapat mendaftar. Bukti bisa berupa syarat terbuka untuk mahasiswa nasional, penyebutan kampus ini, atau aturan undangan yang memang mencakup kampus ini. Label “nasional” pada judul saja tidak cukup; nama kampus penyelenggara juga bukan bukti bahwa lomba tertutup.
-5. Simpan ringkasan, metadata dan embedding di `competitions`. Jika syarat kampus, waktu buka/tutup atau tautan daftar belum jelas, lewati atau simpan nonaktif untuk diperiksa admin. Jika kampus pasti tidak berhak, lewati. Jika data inti jelas, tandai aktif. Lomba dengan waktu buka di masa depan belum masuk daftar yang bisa diikuti sekarang.
-
-Gunakan URL kanonik untuk dedup awal. Perubahan deadline memperbarui item tanpa mengirim ulang otomatis. Tidak perlu tabel raw HTML, pHash poster atau form wajib untuk hadiah/biaya. Simpan syarat peserta apa adanya; tidak perlu skema khusus untuk tiap aturan prodi, jenjang atau semester. HTTP 200 bukan bukti pendaftaran buka.

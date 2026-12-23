@@ -1,28 +1,17 @@
-# Dokumentasi Campus Talent Intelligence
+# Dokumentasi CampusGrow-in
 
-Rancangan layanan satu kampus dengan AI Chat untuk pencarian dan rekomendasi, serta Live Announcement lomba di WhatsApp. Belum berupa implementasi aplikasi.
+Indeks dokumentasi rancangan layanan **CampusGrow-in** untuk satu perguruan tinggi: Feed & AI Chat berbasis database serta Live Announcement lomba satu arah di WhatsApp. Belum berupa implementasi kode aplikasi.
 
-## Dokumen utama
+## Daftar Dokumen
 
-- [Blueprint produk](../blueprint_produk_campus_talent_opportunity_intelligence_1.md): misi, pengalaman pengguna dan peran kampus.
-- [PRD](prd.md): scope pilot, kriteria penerimaan dan risiko.
-- [Arsitektur](arsitektur.md): ingestion, RAG, personalisasi dan akses.
-- [Database schema](database-schema.md): dokumen peluang, profil, pengumuman dan izin.
-
-## Spesifikasi fitur
-
-| Dokumen | Fungsi |
+| Dokumen | Isi Utama |
 | --- | --- |
-| [01: Data dan istilah](fitur/01-shared-taxonomy.md) | Skill/minat berbasis teks, tanpa katalog taksonomi global. |
-| [02: Job ingestion](fitur/02-job-ingestion-engine.md) | Crawler loker/magang terjadwal tanpa agen. |
-| [03: Competition engine](fitur/03-competition-engine.md) | Discovery lewat Google Search, ekstraksi selektif dan kelayakan kampus. |
-| [04: Live Announcement](fitur/04-bot-broadcast.md) | Pengumuman lomba WhatsApp satu arah. |
-| [05: Profil](fitur/05-profil-mahasiswa.md) | Data resmi, minat, skill, pengalaman dan izin ditemukan. |
-| [07: Rekomendasi loker](fitur/07-job-matcher.md) | Pencarian RAG personal dan bebas. |
-| [08: Rekomendasi lomba](fitur/08-competition-feed.md) | Ranking personal, daftar lintas bidang dan syarat nyata. |
-| [09: Dosen pembimbing](fitur/09-rekomendasi-dosen-pembimbing.md) | Rekomendasi dosen berdasarkan topik. |
-| [10: Pencarian rekan](fitur/10-smart-team-finder.md) | Discovery rekan tanpa manajemen tim lengkap. |
-| [12: POV dosen](fitur/12-pov-dosen-team-builder.md) | Peluang dan pencarian talenta internal. |
-| [13: POV stakeholder](fitur/13-pov-stakeholder.md) | Pencarian ringkasan talenta opt-in, tindak lanjut lewat CDC. |
-| [14: Role-aware AI Chat](fitur/14-role-aware-ai-chat.md) | Pencarian database saja, tanpa browser atau agen tindakan. |
-| [15: Admin kampus](fitur/15-admin-kampus.md) | Operasional sumber, data, akses dan kurasi. |
+| [../README.md](../README.md) | Gambaran singkat, alasan monorepo, struktur path, dan setup lokal. |
+| [blueprint.md](blueprint.md) | Masalah & misi kampus, pengalaman pengguna per role, prinsip data, dan roadmap V1 vs V2. |
+| [prd.md](prd.md) | Scope pilot, role, kebutuhan fungsional (`FR-01`–`FR-10`), aturan rekomendasi, out of scope, dan risiko. |
+| [arsitektur.md](arsitektur.md) | Pembagian `apps/web`, `apps/api`, `services/engine`, diagram alur, kontrak field per role, dan keamanan. |
+| [database-schema.md](database-schema.md) | Rancangan SQL 3NF `PostgreSQL + pgvector` (inti V1 + ekstensi V2), seed dummy, dan uji singkat constraint. |
+| [crawler-dan-wa.md](crawler-dan-wa.md) | Adapter crawler loker (LinkedIn/Jobstreet/dll.), AI Crawler lomba by keyword, JSON ekstraksi AI, dan state machine Bot WA. |
+| [api.md](api.md) | Spesifikasi API internal (`apps/api`) dan komunikasi ke `services/engine` (tanpa API SIAKAD eksternal). |
+| [ui-dan-halaman.md](ui-dan-halaman.md) | Peta UI, halaman, dan alur pengguna. |
+| [struktur-proyek.md](struktur-proyek.md) | Struktur proyek dan tanggung jawab direktori/komponen. |
