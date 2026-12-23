@@ -11,16 +11,21 @@ CampusGrow-in adalah ekosistem untuk satu perguruan tinggi yang menghubungkan lo
 CampusGrow-in menolong kampus mempertemukan potensi mahasiswa dengan peluang dan kebutuhan nyata ekonomi digital. Pengguna bekerja lewat chat; agen mencari data, memperlihatkan langkah/tool, dan menyerahkan keputusan penting kepada manusia.
 
 ```mermaid
-flowchart LR
-    user[Mahasiswa / Dosen / Stakeholder] --> chat[/chat: AI Chat/]
-    chat --> agent[Agen: rencana, tool, dan ringkasan]
-    agent --> db[(PostgreSQL + pgvector)]
-    db --> cards[Kartu hasil terstruktur]
-    cards --> user
-    crawler[Crawler peluang] --> db
-    admin[Admin CDC /admin: review HITL] --> db
-    admin --> wa[WhatsApp: pengumuman lomba satu arah]
+flowchart TB
+    loker["Platform Loker"] --> crawler_loker["Crawler Loker"]
+    lomba["Google Search dan Website Lomba"] --> crawler_lomba["AI Crawler Lomba"]
+    profil["Data Profil Mahasiswa dan Dosen"] --> db[("PostgreSQL + pgvector")]
+    crawler_loker --> db
+    crawler_lomba --> db
+    db --> chat["AI Chat"]
+    db --> bot["Bot WhatsApp"]
+    chat --> mhs["Mahasiswa"]
+    chat --> dosen["Dosen"]
+    chat --> stakeholder["Stakeholder"]
+    bot --> wagrup["Grup Pengumuman Lomba"]
 ```
+
+*Confidence-Gated HITL Approval berlaku pada jalur `AI Crawler Lomba → Bot WhatsApp` (`/admin`) dan pembaruan profil/privasi melalui `AI Chat` (`/chat`).*
 
 ## 2. Fitur Utama (Key Features)
 
@@ -134,7 +139,9 @@ CampusGrow-in/
 │   ├── arsitektur.md
 │   ├── database-schema.md
 │   ├── crawler-dan-wa.md
-│   └── api.md
+│   ├── api.md
+│   ├── ui-dan-halaman.md
+│   └── struktur-proyek.md
 ├── .env.example
 └── README.md
 ```

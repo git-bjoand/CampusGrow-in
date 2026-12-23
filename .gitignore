@@ -13,3 +13,6 @@ out/
 
 .DS_Store
 Thumbs.db
+
+# Local backup of detailed reference specs (ignored from repo)
+docs/archive/

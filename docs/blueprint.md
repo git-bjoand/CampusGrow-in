@@ -60,9 +60,7 @@ Semua data akademik mahasiswa dan dosen pada kompetisi menggunakan seed sintetis
 
 ### HITL #1: lomba dan broadcast WhatsApp
 
-- Jika `ai_confidence >= 0.85`, `campus_eligible = true`, dan field wajib lengkap, sistem dapat mengubah status menjadi `published` dan memasukkan pengumuman ke antrean `whatsapp_broadcasts`.
-- Jika confidence `0.50` sampai kurang dari `0.85`, atau syarat/tanggal ambigu, lomba berhenti sebagai `draft`. Admin melihat skor dan `eligibility_quote`, lalu memilih **Approve & Kirim WA** atau **Reject**.
-- Jika confidence `< 0.50`, bukan lomba, atau sudah kedaluwarsa, kandidat ditolak dan dicatat di `crawl_seen_urls`.
+Aturan threshold confidence, auto-publish, review, dan penolakan mengikuti [crawler-dan-wa.md](crawler-dan-wa.md).
 - Admin dapat memaksa persetujuan manual dengan `WA_DELIVERY_MODE=manual` atau `WA_REQUIRE_APPROVAL=true`.
 
 ### HITL #2: perubahan profil melalui chat

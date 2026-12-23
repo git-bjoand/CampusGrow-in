@@ -1,6 +1,6 @@
 ﻿# Rancangan UI dan Halaman CampusGrow-in
 
-Dokumen ini menetapkan UI chat-first CampusGrow-in dengan lima route. `/chat` menjadi ruang utama mahasiswa; `/admin` menyatukan pekerjaan CDC dalam empat tab. Data peluang dan aksi tetap bersumber dari API dan database, bukan dikarang oleh model.
+Dokumen ini menetapkan UI chat-first CampusGrow-in dengan lima route. `/chat` menjadi ruang utama semua role aktif (`student`, `lecturer`, dan `stakeholder` yang disetujui admin); `/admin` menyatukan pekerjaan CDC dalam empat tab. Data peluang dan aksi tetap bersumber dari API dan database, bukan dikarang oleh model.
 
 ## Prinsip antarmuka
 
@@ -57,9 +57,9 @@ WhatsApp digunakan untuk pengumuman lomba satu arah ke grup resmi. Admin meninja
 | --- | --- | --- |
 | `/` | Landing satu layar dan CTA Masuk | Publik |
 | `/login` | Login akun dummy dan quick-demo | Publik |
-| `/chat` | AI Chat, hasil DB, Langkah Agen, dan konfirmasi HITL #2 | Mahasiswa terautentikasi |
+| `/chat` | AI Chat, hasil DB, Langkah Agen, dan konfirmasi HITL #2 | Semua role aktif terautentikasi: `student`, `lecturer`, dan `stakeholder` yang disetujui admin |
 | `/profile` | Data akademik read-only dan profil mandiri | Mahasiswa terautentikasi |
 | `/admin` | Empat tab panel CDC | `admin_cdc` |
 
-Role `lecturer` dan `stakeholder` hanya memperoleh akses setelah route dan izin masing-masing tersedia; tidak menambah route dari daftar kanonis ini. Semua aksi tetap memerlukan pemeriksaan backend.
+Role `lecturer` dan `stakeholder` yang disetujui admin menggunakan `/chat` sesuai izin masing-masing; tidak menambah route dari daftar kanonis ini. Semua aksi tetap memerlukan pemeriksaan backend.
 
