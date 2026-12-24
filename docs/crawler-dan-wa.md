@@ -33,5 +33,7 @@ INFO LOMBA: {{title}}
 Penyelenggara: {{organizer}}
 Syarat: {{eligibility}}
 Deadline: {{deadline}}
-Daftar: {{application_url}}
+Daftar: {{registration_url}}
 ```
+
+Jika `registration_url` kosong, gunakan `source_url` sebagai fallback.

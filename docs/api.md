@@ -13,6 +13,7 @@ API ini hanya untuk `apps/web` dan worker internal. MVP memakai data seed dummy,
 
 | Method | Path | Akses | Perilaku |
 | --- | --- | --- | --- |
+| `GET` | `/api/v1/health` | Publik | Cek ketersediaan API dan koneksi database. |
 | `POST` | `/api/v1/auth/login` | Publik | Login `{email,password}` dan membuat session. |
 | `POST` | `/api/v1/auth/logout` | Login | Mengakhiri session. |
 | `GET` | `/api/v1/auth/me` | Login | Mengembalikan identitas, role, dan nama tampilan. |
@@ -24,6 +25,7 @@ API ini hanya untuk `apps/web` dan worker internal. MVP memakai data seed dummy,
 | `POST` | `/api/v1/agent-actions/:id/approve` | Pemilik action | Menjalankan usulan update profil setelah konfirmasi eksplisit. |
 | `POST` | `/api/v1/agent-actions/:id/reject` | Pemilik action | Membatalkan usulan; profil tidak berubah. |
 | `GET` | `/api/v1/admin/competitions` | `admin_cdc` | Daftar/filter `status=draft|published|rejected|archived`. |
+| `GET` | `/api/v1/admin/jobs` | `admin_cdc` | Daftar loker; filter `status=draft|published|archived`, `platform`, `kind`, dan `q`. |
 | `POST` | `/api/v1/admin/competitions/extract` | `admin_cdc` | Quick-Paste URL/teks dan menyimpan hasil ekstraksi sebagai draft. |
 | `POST` | `/api/v1/admin/crawler/run` | `admin_cdc` | Memicu crawler manual untuk demo. |
 | `PATCH` | `/api/v1/admin/competitions/:id` | `admin_cdc` | Edit, approve/publish, atau reject. Publish membuat antrean broadcast sesuai konfigurasi approval. |
@@ -36,6 +38,43 @@ API ini hanya untuk `apps/web` dan worker internal. MVP memakai data seed dummy,
 | `PATCH` | `/api/v1/admin/stakeholders/:id` | `admin_cdc` | Setujui atau nonaktifkan akun stakeholder. |
 
 Field yang dapat diedit langsung pada `PATCH /profile`: `interests`, `skills`, `experiences`, `portfolio_links`, `certificates`, `public_contact`, `open_to_discovery`. Untuk usulan yang berasal dari chat, perubahan tidak diterapkan langsung: chat membuat pending action dan endpoint approve/reject menyelesaikannya.
+
+## Batasan API (Jangan Over-Engineer)
+
+Jangan menambah endpoint overview/analytics/chart seperti `/stats`, `/overview`, atau `/analytics`, histori chat server, bookmark, tim, atau notifikasi. Daftar endpoint pada tabel di atas sudah final dan cukup untuk MVP.
+
+Kontrak JSON ringkas untuk frontend:
+
+```json
+POST /api/v1/chat
+{
+  "message": "...",
+  "history": [{ "role": "user", "content": "..." }]
+}
+```
+
+`history` opsional, maksimal 6 pesan, stateless dan dikirim browser. Role tiap pesan adalah `user` atau `assistant`. Bentuk kartu hasil dan rekomendasi:
+
+```json
+{
+  "items": [
+    { "type": "competition", "id": "uuid", "title": "...", "summary": "...", "deadline_at": "...", "registration_url": "..." },
+    { "type": "job", "id": "uuid", "title": "...", "company": "...", "kind": "internship", "application_url": "..." },
+    { "type": "student", "id": "uuid", "name": "...", "study_program": "...", "skills": ["SQL"] },
+    { "type": "lecturer", "id": "uuid", "name": "...", "expertise": ["AI"], "open_to_supervision": true }
+  ],
+  "learning_recommendations": [{ "skill": "SQL", "reason": "...", "suggestion": "..." }]
+}
+```
+
+Array JSONB pada `PATCH /api/v1/profile`:
+
+```json
+{
+  "portfolio_links": [{ "title": "...", "url": "..." }],
+  "certificates": [{ "title": "...", "issuer": "...", "year": 2025, "url": "..." }]
+}
+```
 
 ### Chat dan HITL #2
 

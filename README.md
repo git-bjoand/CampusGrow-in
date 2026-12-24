@@ -4,7 +4,7 @@
 
 CampusGrow-in adalah ekosistem untuk satu perguruan tinggi yang menghubungkan lomba, loker/magang, pembelajaran berbasis skill-gap, kolaborasi dosen/rekan, proyek stakeholder, dan pengumuman WhatsApp. Rancangan ini disiapkan untuk Tech League 2026 GDGoC IPB, tema “Agentic Era: Human-AI Collaboration in the Digital Economy”. Data prodi, mahasiswa, dan dosen memakai data dummy/sintetis di `db/seeds/`; belum ada integrasi API SIAKAD.
 
-> Status: repositori berisi rancangan dan struktur awal. `apps/web`, `apps/api`, dan `services/engine` belum di-scaffold; perintah layanan di bawah adalah alur rencana, bukan klaim bahwa aplikasi sudah dapat dijalankan.
+> Status: migrasi dan seed SQL tersedia di `db/`; `apps/api` memiliki skeleton FastAPI dan `services/engine` memiliki skeleton Python awal yang terhubung sebagai `uv` workspace melalui `pyproject.toml`. `apps/web` belum tersedia dan implementasi fitur penuh, integrasi, serta kesiapan menjalankan end-to-end masih perlu dibangun dan diverifikasi.
 
 ## 1. Header Proyek (Project Header)
 
@@ -45,10 +45,11 @@ flowchart TB
 
 ## 3. Teknologi (Tech Stack)
 
-- **Monorepo berbasis folder**: UI, API, engine, migrasi, seed, dan dokumentasi berada dalam satu repositori agar perubahan lintas komponen dapat ditinjau bersama.
+- **Monorepo `uv` workspace**: root `pyproject.toml` memasukkan `apps/api` dan `services/engine`; `db/migrations/` dan `db/seeds/` menyediakan SQL awal. `apps/web` belum tersedia.
 - **Database**: PostgreSQL 16 + `pgvector`; pencarian teks PostgreSQL dapat menjadi baseline, dan pencarian hybrid memakai vector saat embedding diaktifkan.
-- **Engine**: Python 3.12 untuk crawler, ekstraksi, dan worker.
-- **Web dan API**: stack final ditetapkan saat scaffold. Rancangan awal di dokumen arsitektur/API menyebut Next.js/React dan FastAPI/Python; keduanya belum merupakan implementasi saat ini.
+- **Engine**: skeleton package Python 3.12 di `services/engine` untuk pengembangan crawler/worker; fitur penuh belum tersedia.
+- **API**: skeleton FastAPI di `apps/api`, bergantung pada package engine workspace; kontrak dan fitur produk belum diimplementasikan penuh.
+- **Web**: `apps/web` belum dibangun. Next.js/React merupakan arah rancangan, bukan implementasi yang tersedia saat ini.
 - **LLM dan integrasi**: adapter dapat dikonfigurasi; key/API eksternal tidak dianggap tersedia secara default.
 
 ## 4. Prasyarat Sistem (System Prerequisites)
@@ -56,7 +57,7 @@ flowchart TB
 - Git
 - Docker Desktop, atau PostgreSQL 16 dengan ekstensi `pgvector`
 - Node.js 20+ untuk rencana `apps/web`
-- Python 3.12 dan `uv` untuk rencana `apps/api` serta `services/engine`
+- Python 3.12 dan `uv` untuk workspace `apps/api` serta `services/engine`
 
 ## 5. Variabel Lingkungan (Environment Variables)
 
@@ -83,18 +84,16 @@ docker run -d --name campusgrow-db \
   pgvector/pgvector:pg16
 ```
 
-Atur `DATABASE_URL` di `.env`. Terapkan migrasi SQL dari `db/migrations/`, lalu muat data sintetis dari `db/seeds/`. Referensi skema ada di [docs/database-schema.md](docs/database-schema.md). Migrasi dan seed executable belum tersedia/terverifikasi selama scaffold belum dibuat.
+Atur `DATABASE_URL` di `.env`. File migrasi SQL ada di `db/migrations/` dan seed sintetis di `db/seeds/`; terapkan sesuai urutan setelah menyiapkan PostgreSQL. Referensi skema ada di [docs/database-schema.md](docs/database-schema.md). SQL tersedia, tetapi belum diklaim telah diuji pada database lokal.
 
-### Layanan yang direncanakan
+### Workspace Python yang tersedia
 
 ```bash
-# Dari root, setelah file proyek masing-masing tersedia
-cd apps/api && uv sync
-cd apps/web && npm install
-cd services/engine && uv sync
+# Dari root
+uv sync --all-packages
 ```
 
-Perintah start/dev belum ditentukan. Lokasi tanggung jawab: `apps/web` untuk UI, `apps/api` untuk auth/API, `services/engine` untuk crawler dan worker, `db/migrations` untuk SQL, `db/seeds` untuk dummy data.
+Perintah sync memasang dependency workspace, bukan menjalankan platform lengkap. `apps/api` berisi skeleton FastAPI dan `services/engine` package awal; implementasi fitur penuh dan verifikasi integrasi masih diperlukan. `apps/web` belum ada. Lokasi tanggung jawab: `apps/web` untuk UI yang akan dibangun, `apps/api` untuk auth/API, `services/engine` untuk crawler/worker, serta `db/migrations/` dan `db/seeds/` untuk SQL.
 
 ## 7. Contoh Penggunaan (Usage Example)
 
@@ -105,16 +104,26 @@ Perintah start/dev belum ditentukan. Lokasi tanggung jawab: `apps/web` untuk UI,
 
 ## 8. Kredensial Demo (Demo Credentials)
 
-Berikut **akun dummy yang direncanakan**, bukan kredensial yang sudah dipastikan tersedia. Nilai email/password final harus dibaca dari seed yang dibuat di `db/seeds/`; jangan memakai password contoh sebagai nilai nyata.
+Seed demo sintetis ada di [`db/seeds/001_seed_v1_dummy.sql`](db/seeds/001_seed_v1_dummy.sql). Password hash di sana adalah placeholder lokal (`DUMMY_LOCAL_ONLY_REPLACE_BEFORE_USE`), bukan password login yang dapat dipakai dan bukan kredensial produksi.
 
 | Role | Email seed | Password seed | Catatan |
 | --- | --- | --- | --- |
-| `student` | ditentukan di seed | ditentukan di seed | Profil sintetis; discovery Private secara default. |
-| `lecturer` | ditentukan di seed | ditentukan di seed | Profil dosen sintetis. |
-| `stakeholder` | ditentukan di seed | ditentukan di seed | Akun belum aktif sampai disetujui `admin_cdc`. |
-| `admin_cdc` | ditentukan di seed | ditentukan di seed | Akses operasional CDC. |
+| `student` | `student01@campusgrow.local` hingga `student06@campusgrow.local` | Placeholder lokal di file seed | Akun mahasiswa sintetis; sebagian profil Private. |
+| `lecturer` | `dosen.ai@campusgrow.local` (juga `dosen.bisnis@campusgrow.local`) | Placeholder lokal di file seed | Akun dosen sintetis. |
+| `stakeholder` aktif | `partner.aktif@demo.local` | Placeholder lokal di file seed | `users.is_active=true`. |
+| `stakeholder` pending | `partner.pending@demo.local` | Placeholder lokal di file seed | `users.is_active=false`, perlu persetujuan admin. |
+| `admin_cdc` | `admin@campusgrow.local` | Placeholder lokal di file seed | Akun admin sintetis. |
 
-## 9. Lisensi & Apresiasi (License & Acknowledgments)
+## 9. Tim Pengembang
+
+| Anggota | Fokus tanggung jawab |
+| --- | --- |
+| **Bagastio Putra Joandri** | Project Manager & All-Rounder: arsitektur, Agentic AI `/chat`, kontrak API, dan integrasi. |
+| **Rayhan Ramadhan** | Crawler & Engine: `services/engine`, crawler loker/lomba, ekstraksi, dan pengumuman WhatsApp. |
+| **Zackri Kurnia Amri** | Fullstack Developer: operasional/CRUD `apps/api`, auth/session, integrasi `apps/web`, dan database. |
+| **Amelia Amanatul Islam** | UI/UX Designer & Frontend: desain serta komponen `apps/web` untuk 5 route utama tanpa bloat. |
+
+## 10. Lisensi & Apresiasi (License & Acknowledgments)
 
 **Lisensi: MIT (placeholder).** Tambahkan file lisensi resmi sebelum distribusi; status lisensi belum ditetapkan melalui file LICENSE.
 
@@ -125,10 +134,10 @@ Pengembangan dokumentasi dan rancangan ini menggunakan bantuan AI. Hasilnya perl
 ```text
 CampusGrow-in/
 ├── apps/
-│   ├── web/                 # UI web, belum di-scaffold
-│   └── api/                 # API internal, belum di-scaffold
+│   ├── web/                 # UI web, belum tersedia
+│   └── api/                 # Skeleton awal FastAPI, fitur penuh belum dibangun
 ├── services/
-│   └── engine/              # Python crawler dan worker, belum di-scaffold
+│   └── engine/              # Skeleton package Python awal, fitur crawler/worker belum penuh
 ├── db/
 │   ├── migrations/          # Migrasi PostgreSQL + pgvector
 │   └── seeds/               # Data prodi, akun, mahasiswa, dosen, dan sumber sintetis
@@ -143,6 +152,7 @@ CampusGrow-in/
 │   ├── ui-dan-halaman.md
 │   └── struktur-proyek.md
 ├── .env.example
+├── pyproject.toml           # Root uv workspace (apps/api, services/engine)
 └── README.md
 ```
 
