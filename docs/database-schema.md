@@ -1,6 +1,6 @@
 # Schema Database CampusGrow-in
 
-Database tunggal PostgreSQL dengan ekstensi pgvector. SQL berikut adalah rancangan schema inti; migrasi disimpan di `db/migrations/`. Vektor memakai dimensi 768 yang harus sama dengan `EMBEDDING_DIM`. Kolom array `interests`, `skills`, `tags`, dan `expertise` sengaja berupa `text[]`; entitas program studi dan sumber crawler dinormalisasi.
+Database tunggal PostgreSQL dengan ekstensi pgvector. Bagian SQL ini mendokumentasikan schema saat ini sesuai `db/migrations/001_init_v1.sql`. Tabel `academic_master` menyimpan identitas akademik dan email kampus untuk validasi klaim akun sebelum `users` dibuat; profil mahasiswa/dosen menaut ke record master via `claimed_by_user_id`. Guest tetap stateless dan tidak masuk `chat_sessions`. Vektor memakai dimensi 768 yang harus sama dengan `EMBEDDING_DIM`. Kolom array `interests`, `skills`, `tags`, dan `expertise` sengaja berupa `text[]`; entitas program studi dan sumber crawler dinormalisasi.
 
 ## Bagian 1 — Schema Inti (MVP)
 
@@ -35,10 +35,9 @@ CREATE TABLE students (
   academic_status text NOT NULL DEFAULT 'active' CHECK (academic_status IN ('active','leave','graduated','inactive')),
   interests text[] NOT NULL DEFAULT '{}',
   skills text[] NOT NULL DEFAULT '{}',
-  experiences text,
-  portfolio_links jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(portfolio_links) = 'array'),
-  certificates jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(certificates) = 'array'),
-  public_contact text,
+  profile_items jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(profile_items) = 'array'),
+  whatsapp_contact text,
+  show_whatsapp_to_public boolean NOT NULL DEFAULT false,
   open_to_discovery boolean NOT NULL DEFAULT false,
   profile_hash text,
   profile_embedding vector(768),
@@ -51,12 +50,26 @@ CREATE TABLE lecturers (
   full_name text NOT NULL,
   study_program_id smallint REFERENCES study_programs(id),
   expertise text[] NOT NULL DEFAULT '{}',
-  experiences text,
-  public_contact text,
+  profile_items jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(profile_items) = 'array'),
+  whatsapp_contact text,
+  show_whatsapp_to_public boolean NOT NULL DEFAULT false,
   open_to_supervision boolean NOT NULL DEFAULT false,
   profile_hash text,
   profile_embedding vector(768),
   updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE academic_master (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  role text NOT NULL CHECK (role IN ('student','lecturer')),
+  academic_id text UNIQUE NOT NULL,
+  campus_email text UNIQUE NOT NULL,
+  full_name text NOT NULL,
+  department text NOT NULL,
+  cohort_year integer,
+  claimed_by_user_id uuid UNIQUE REFERENCES users(id) ON DELETE SET NULL,
+  claimed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE crawl_sources (
@@ -176,7 +189,7 @@ CREATE TABLE agent_pending_actions (
 );
 ```
 
-`competitions.status='published'` wajib memiliki eligibility non-kosong, kelayakan kampus, URL daftar/sumber, dan deadline. `opens_at` boleh null. `whatsapp_broadcasts.competition_id` unik sehingga tiap lomba memiliki paling banyak satu broadcast. Perubahan profil yang diusulkan tetap di `agent_pending_actions` sampai pemilik menyetujui.
+`competitions.status='published'` wajib memiliki eligibility non-kosong, kelayakan kampus, URL daftar/sumber, dan deadline. `opens_at` boleh null. `whatsapp_broadcasts.competition_id` unik sehingga tiap lomba memiliki paling banyak satu broadcast. Perubahan profil yang diusulkan tetap di `agent_pending_actions` sampai pemilik menyetujui. `academic_master.claimed_by_user_id` unik dan `ON DELETE SET NULL`; `role` pada master dibatasi `('student','lecturer')` dan tidak dipercaya dari client saat klaim. `whatsapp_contact` pada `students`/`lecturers` hanya tampil ke guest/publik jika `show_whatsapp_to_public=true`. `profile_items` pada kedua profil berbentuk array objek `{id, type, title, organization, period, description, project_url?, attachment_url?, attachment_label?}`; `type` adalah `experience|project|achievement|publication`. Bukti opsional berupa file sertifikat/PDF atau URL proyek/DOI/Google Scholar menempel pada item yang sama. Proyeksi guest tidak menyertakan `profile_items`; pencarian terautentikasi/AI hanya mengutip item sesuai izin dan `open_to_discovery`.
 
 ## Bagian 2 — Ekstensi Pasca-Kompetisi (Produksi Kampus)
 
@@ -184,7 +197,9 @@ Produksi dapat menambahkan `audit_events` untuk mencatat aktor, jenis tindakan, 
 
 ## Bagian 3 — Seed Data Dummy (`db/seeds/`)
 
-Gunakan data sintetis untuk `study_programs`, `users`, dan `students`: profil beragam, beberapa profil kosong untuk cold-start, dan beberapa `open_to_discovery=true` dengan portfolio links serta certificates. Sertakan dosen dengan `open_to_supervision=true`, satu stakeholder demo aktif dan satu menunggu persetujuan, akun `admin_cdc`, serta sumber awal `crawl_sources`. Jangan gunakan data pribadi nyata.
+Gunakan data sintetis untuk `study_programs`, `academic_master`, `users`, `students`, dan `lecturers`: profil beragam, beberapa profil kosong untuk cold-start, beberapa `open_to_discovery=true` dengan item `profile_items` berisi project/publication dan bukti opsional, dan WhatsApp publik nonaktif secara default (`show_whatsapp_to_public=false`). Semua akun mahasiswa/dosen demo yang aktif memiliki baris `academic_master` terkait dengan `claimed_by_user_id` terisi dan `users.is_active=true`; tambahkan minimal 1 mahasiswa dummy dan 1 dosen dummy di `academic_master` yang belum diklaim (`claimed_by_user_id=NULL`) untuk demo alur klaim akun. Sertakan dosen dengan `open_to_supervision=true`, satu stakeholder demo aktif dan satu menunggu persetujuan, akun `admin_cdc`, serta sumber awal `crawl_sources`. Jangan gunakan data pribadi nyata atau password default massal.
+
+Master akademik (`academic_master`) menyimpan identitas akademik (`academic_id`) dan email kampus (`campus_email`) untuk validasi klaim sebelum `users` dibuat. Profil mahasiswa/dosen menaut ke record master via `claimed_by_user_id`; validasi produksi dapat mengganti sumber tabel dummy dengan API SIAKAD/SSO tanpa mengubah alur UI.
 
 ## Bagian 4 — Uji Singkat Constraint SQL
 
@@ -196,6 +211,7 @@ DO $$
 DECLARE
   c uuid;
   a uuid;
+  m uuid;
 BEGIN
   INSERT INTO competitions (source_url,title,content,content_hash,status)
   VALUES ('https://example.test/draft','Draft','Konten','h1','draft') RETURNING id INTO c;
@@ -224,7 +240,80 @@ BEGIN
   INSERT INTO agent_pending_actions (user_id,action_type,proposed_payload,summary,status,resolved_at)
   VALUES (a,'update_profile','{}','Uji','approved',NULL);
   RAISE EXCEPTION 'Action resolved tanpa resolved_at lolos';
-EXCEPTION WHEN check_violation THEN NULL;
+  EXCEPTION WHEN check_violation THEN NULL;
+END $$;
+
+DO $$
+DECLARE
+  u uuid;
+BEGIN
+  -- academic_master: role CHECK melarang nilai di luar ('student','lecturer')
+  BEGIN
+    INSERT INTO academic_master (role, academic_id, campus_email, full_name, department)
+    VALUES ('stakeholder','BADID','bad@example.test','X','Y');
+    RAISE EXCEPTION 'academic_master.role CHECK lolos untuk stakeholder';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  -- academic_master: academic_id unik
+  INSERT INTO academic_master (role, academic_id, campus_email, full_name, department)
+  VALUES ('student','AMID-1','am1@example.test','Amir Dummy','Fakultas Teknik') RETURNING id INTO u;
+  BEGIN
+    INSERT INTO academic_master (role, academic_id, campus_email, full_name, department)
+    VALUES ('student','AMID-1','am1b@example.test','Budi Dummy','Fakultas Teknik');
+    RAISE EXCEPTION 'academic_master.academic_id duplikat lolos';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+
+  -- academic_master: campus_email unik
+  BEGIN
+    INSERT INTO academic_master (role, academic_id, campus_email, full_name, department)
+    VALUES ('lecturer','AMID-2','am1@example.test','Citra Dummy','Fakultas Teknik');
+    RAISE EXCEPTION 'academic_master.campus_email duplikat lolos';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+
+  -- academic_master: claimed_by_user_id unik (satu user hanya mengklaim satu master)
+  INSERT INTO users (email,password_hash,role,is_active) VALUES ('claimer@example.test','x','student',true) RETURNING id INTO u;
+  UPDATE academic_master SET claimed_by_user_id = u, claimed_at = now() WHERE academic_id = 'AMID-1';
+  BEGIN
+    INSERT INTO academic_master (role, academic_id, campus_email, full_name, department, claimed_by_user_id, claimed_at)
+    VALUES ('student','AMID-3','am3@example.test','Dewi Dummy','Fakultas Teknik', u, now());
+    RAISE EXCEPTION 'academic_master.claimed_by_user_id duplikat lolos';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+
+  -- academic_master: claimed_by_user_id REFERENCES users(id) ON DELETE SET NULL
+  DELETE FROM users WHERE id = u;
+  SELECT claimed_by_user_id INTO u FROM academic_master WHERE academic_id = 'AMID-1';
+  IF u IS NOT NULL THEN
+    RAISE EXCEPTION 'ON DELETE SET NULL pada academic_master.claimed_by_user_id tidak berjalan';
+  END IF;
+END $$;
+
+DO $$
+DECLARE
+  s uuid;
+  l uuid;
+  b boolean;
+BEGIN
+  -- students: show_whatsapp_to_public default false
+  INSERT INTO users (email,password_hash,role,is_active) VALUES ('wa-student@example.test','x','student',true) RETURNING id INTO s;
+  INSERT INTO students (user_id, nim, full_name, study_program_id, semester)
+  SELECT s, 'DUMMYWA1', 'WA Test Mhs', p.id, 5 FROM study_programs p WHERE p.code = 'IF-S1' LIMIT 1;
+  SELECT show_whatsapp_to_public INTO b FROM students WHERE user_id = s;
+  IF b IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'students.show_whatsapp_to_public default bukan false';
+  END IF;
+
+  -- lecturers: show_whatsapp_to_public default false
+  INSERT INTO users (email,password_hash,role,is_active) VALUES ('wa-lecturer@example.test','x','lecturer',true) RETURNING id INTO l;
+  INSERT INTO lecturers (user_id, campus_staff_id, full_name)
+  VALUES (l, 'DUMMYWA-L1', 'WA Test Dosen');
+  SELECT show_whatsapp_to_public INTO b FROM lecturers WHERE user_id = l;
+  IF b IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'lecturers.show_whatsapp_to_public default bukan false';
+  END IF;
 END $$;
 ROLLBACK;
 ```
