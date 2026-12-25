@@ -1,10 +1,12 @@
 # CampusGrow-in
 
+[![CI](https://github.com/git-bjoand/CampusGrow-in/actions/workflows/ci.yml/badge.svg)](https://github.com/git-bjoand/CampusGrow-in/actions/workflows/ci.yml) [![Contributors](https://img.shields.io/github/contributors/git-bjoand/CampusGrow-in?color=135D4B)](https://github.com/git-bjoand/CampusGrow-in/graphs/contributors) ![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=next.js) ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?style=flat-square&logo=fastapi) ![PostgreSQL + pgvector](https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?style=flat-square&logo=postgresql) ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python)
+
 **Menjembatani talenta digital kampus dengan kebutuhan industri, UMKM, dan proyek digital.**
 
 CampusGrow-in adalah ekosistem untuk satu perguruan tinggi yang menghubungkan lomba, loker/magang, pembelajaran berbasis skill-gap, kolaborasi dosen/rekan, proyek stakeholder, dan pengumuman WhatsApp. Rancangan ini disiapkan untuk Tech League 2026 GDGoC IPB, tema “Agentic Era: Human-AI Collaboration in the Digital Economy”. Data prodi, mahasiswa, dan dosen memakai data dummy/sintetis di `db/seeds/`; belum ada integrasi API SIAKAD.
 
-> Status: migrasi dan seed SQL tersedia di `db/`; `apps/api` memiliki skeleton FastAPI dan `services/engine` memiliki skeleton Python awal yang terhubung sebagai `uv` workspace melalui `pyproject.toml`. `apps/web` belum tersedia dan implementasi fitur penuh, integrasi, serta kesiapan menjalankan end-to-end masih perlu dibangun dan diverifikasi.
+> Status: `apps/web` (Next.js 16 + shadcn/ui) sudah ter-merge bersama `db/`, `apps/api`, dan `services/engine`. `apps/api` memiliki skeleton FastAPI dan `services/engine` memiliki skeleton Python awal yang terhubung sebagai `uv` workspace melalui `pyproject.toml`; implementasi fitur penuh, integrasi, serta kesiapan menjalankan end-to-end masih perlu dibangun dan diverifikasi.
 
 ## 1. Header Proyek (Project Header)
 
@@ -123,6 +125,12 @@ Seed demo sintetis ada di [`db/seeds/001_seed_v1_dummy.sql`](db/seeds/001_seed_v
 | **Rayhan Ramadhan** | Crawler & Engine: `services/engine`, crawler loker/lomba, ekstraksi, dan pengumuman WhatsApp. |
 | **Zackri Kurnia Amri** | Fullstack Developer: operasional/CRUD `apps/api`, auth/session, integrasi `apps/web`, dan database. |
 | **Amelia Amanatul Islam** | UI/UX Designer & Frontend: desain serta komponen `apps/web` untuk 5 route utama tanpa bloat. |
+
+### Kontributor
+
+[![Contributors](https://contrib.rocks/image?repo=git-bjoand/CampusGrow-in)](https://github.com/git-bjoand/CampusGrow-in/graphs/contributors)
+
+[Grafik Kontributor](https://github.com/git-bjoand/CampusGrow-in/graphs/contributors) · [Aktivitas Commit](https://github.com/git-bjoand/CampusGrow-in/graphs/commit-activity)
 
 ## 10. Lisensi & Apresiasi (License & Acknowledgments)
 

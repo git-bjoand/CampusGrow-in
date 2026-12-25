@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --all-packages
+      - run: uv run ruff check apps/api services/engine
+      - name: Run pytest
+        run: |
+          if [ -n "$(find apps/api/tests services/engine/tests -name 'test_*.py' 2>/dev/null)" ]; then
+            uv run pytest
+          else
+            echo "No test files yet; skipping pytest."
+          fi
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm run build
+
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: campusgrow
+          POSTGRES_PASSWORD: campusgrow
+          POSTGRES_DB: campusgrow
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure psql is available
+        run: command -v psql >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - name: Apply migrations, seed, and verify constraints
+        run: |
+          PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f db/migrations/001_init_v1.sql
+          PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f db/seeds/001_seed_v1_dummy.sql
+          PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f db/migrations/verify_v1_constraints.sql

@@ -3,7 +3,6 @@ DO $$
 DECLARE
   c uuid;
   a uuid;
-  m uuid;
 BEGIN
   INSERT INTO competitions (source_url,title,content,content_hash,status)
   VALUES ('https://example.test/draft','Draft','Konten','h1','draft') RETURNING id INTO c;
@@ -29,10 +28,20 @@ BEGIN
   END;
 
   INSERT INTO users (email,password_hash,role,is_active) VALUES ('test@example.test','x','student',true) RETURNING id INTO a;
+  BEGIN
+    INSERT INTO chat_sessions (user_id,messages) VALUES (a,'{}'::jsonb);
+    RAISE EXCEPTION 'chat_sessions menerima messages non-array';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
   INSERT INTO agent_pending_actions (user_id,action_type,proposed_payload,summary,status,resolved_at)
   VALUES (a,'update_profile','{}','Uji','approved',NULL);
   RAISE EXCEPTION 'Action resolved tanpa resolved_at lolos';
   EXCEPTION WHEN check_violation THEN NULL;
+  INSERT INTO chat_sessions (user_id) VALUES (a);
+  DELETE FROM users WHERE id = a;
+  IF EXISTS (SELECT 1 FROM chat_sessions WHERE user_id = a) THEN
+    RAISE EXCEPTION 'chat_sessions tidak terhapus cascade';
+  END IF;
 END $$;
 
 DO $$

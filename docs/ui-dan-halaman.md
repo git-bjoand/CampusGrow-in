@@ -31,7 +31,7 @@ Panel admin memakai pola SirKom: sidebar `260px` dengan indikator kiri aktif `3p
 1. `Lomba & Approval` (`admin-desktop`, `admin-mobile`): antrean, detail, verifikasi, aksi review dengan konfirmasi.
 2. `Broadcast WA` (`admin-wa-desktop`, `admin-wa-mobile`): antrean dan status pengiriman.
 3. `Job Crawler & Log` (`admin-crawler-desktop`, `admin-crawler-mobile`): job, status, aksi Cancel/Re-run, log audit `crawl_seen_urls`.
-4. `Loker & Akses Mitra` (`admin-access-desktop`, `admin-access-mobile`): tinjau loker dan kelola akses mitra.
+4. `Loker & Akses Mitra` (`admin-access-desktop`, `admin-access-mobile`): tinjau loker, kelola akses mitra, dan kelola `academic_master`.
 5. `Pengaturan Sistem` (`admin-settings-desktop`, `admin-settings-mobile`): endpoint LLM/model/API key, Tes Koneksi, ambang auto-publish, approval/mode WA, batas crawler, `Reset ke .env`.
 
 Drawer navigasi mobile memakai `admin-sidebar-mobile` dan `Shell/MobileTopbar` setinggi `56px` dengan menu dan `Toggle/ThemeIcon`.
@@ -65,3 +65,10 @@ Starting point: `Desktop (Light)`, `Mobile (Light)`, `Admin (Light)`, `Admin Mob
 ## Audit FigCraft final
 
 `high: 0` (Light + Dark); `spacing.off-grid: 0`; `icon.emoji: 0`; `copy.trailing-period: 0`. Font weight dinormalisasi ke `Inter Semi Bold`; nested frame/card memakai `clip: false`. `type.sizes`: tepat 10 ukuran; `token.hardcoded-color`: 112, turun dari 1261. Sisa warna hardcoded hanya `#FFFFFF` sengaja pada tombol primer/mark dan border alpha.
+
+## Guardrail & Yang Dilarang di UI
+
+- `/admin` hanya lima modul operasional; tanpa Overview/charts.
+- UI publik dan pengguna tidak membocorkan bobot `%`, detail infra, atau skema DB.
+- Tidak ada feed terpisah di luar `/chat`.
+- Guest tetap stateless; jangan simpan guest ke `chat_sessions`.

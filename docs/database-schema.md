@@ -1,6 +1,6 @@
 # Schema Database CampusGrow-in
 
-Database tunggal PostgreSQL dengan ekstensi pgvector. Bagian SQL ini mendokumentasikan schema saat ini sesuai `db/migrations/001_init_v1.sql`. Tabel `academic_master` menyimpan identitas akademik dan email kampus untuk validasi klaim akun sebelum `users` dibuat; profil mahasiswa/dosen menaut ke record master via `claimed_by_user_id`. Guest tetap stateless dan tidak masuk `chat_sessions`. Vektor memakai dimensi 768 yang harus sama dengan `EMBEDDING_DIM`. Kolom array `interests`, `skills`, `tags`, dan `expertise` sengaja berupa `text[]`; entitas program studi dan sumber crawler dinormalisasi.
+Database tunggal PostgreSQL dengan ekstensi pgvector dan 12 tabel, termasuk `chat_sessions` untuk riwayat pengguna terautentikasi. Bagian SQL ini mendokumentasikan schema saat ini sesuai `db/migrations/001_init_v1.sql`. Tabel `academic_master` menyimpan identitas akademik dan email kampus untuk validasi klaim akun sebelum `users` dibuat; profil mahasiswa/dosen menaut ke record master via `claimed_by_user_id`. Guest tetap stateless dan tidak masuk `chat_sessions`. Vektor memakai dimensi 768 yang harus sama dengan `EMBEDDING_DIM`. Kolom array `interests`, `skills`, `tags`, dan `expertise` sengaja berupa `text[]`; entitas program studi dan sumber crawler dinormalisasi.
 
 ## Bagian 1 — Schema Inti (MVP)
 
@@ -176,6 +176,16 @@ CREATE TABLE whatsapp_broadcasts (
 );
 CREATE INDEX wa_broadcasts_queue ON whatsapp_broadcasts (scheduled_at) WHERE status = 'queued';
 
+CREATE TABLE chat_sessions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title text NOT NULL DEFAULT 'Obrolan Baru',
+  messages jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(messages) = 'array'),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_chat_sessions_user_updated ON chat_sessions(user_id, updated_at DESC);
+
 CREATE TABLE agent_pending_actions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -211,7 +221,6 @@ DO $$
 DECLARE
   c uuid;
   a uuid;
-  m uuid;
 BEGIN
   INSERT INTO competitions (source_url,title,content,content_hash,status)
   VALUES ('https://example.test/draft','Draft','Konten','h1','draft') RETURNING id INTO c;
@@ -237,10 +246,20 @@ BEGIN
   END;
 
   INSERT INTO users (email,password_hash,role,is_active) VALUES ('test@example.test','x','student',true) RETURNING id INTO a;
+  BEGIN
+    INSERT INTO chat_sessions (user_id,messages) VALUES (a,'{}'::jsonb);
+    RAISE EXCEPTION 'chat_sessions menerima messages non-array';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
   INSERT INTO agent_pending_actions (user_id,action_type,proposed_payload,summary,status,resolved_at)
   VALUES (a,'update_profile','{}','Uji','approved',NULL);
   RAISE EXCEPTION 'Action resolved tanpa resolved_at lolos';
   EXCEPTION WHEN check_violation THEN NULL;
+  INSERT INTO chat_sessions (user_id) VALUES (a);
+  DELETE FROM users WHERE id = a;
+  IF EXISTS (SELECT 1 FROM chat_sessions WHERE user_id = a) THEN
+    RAISE EXCEPTION 'chat_sessions tidak terhapus cascade';
+  END IF;
 END $$;
 
 DO $$

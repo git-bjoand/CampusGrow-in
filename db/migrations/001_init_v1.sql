@@ -180,3 +180,13 @@ CREATE TABLE agent_pending_actions (
   resolved_at timestamptz,
   CHECK (status = 'pending' OR resolved_at IS NOT NULL)
 );
+
+CREATE TABLE chat_sessions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title text NOT NULL DEFAULT 'Obrolan Baru',
+  messages jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(messages) = 'array'),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_chat_sessions_user_updated ON chat_sessions(user_id, updated_at DESC);
