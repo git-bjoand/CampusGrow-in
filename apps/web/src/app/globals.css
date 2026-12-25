@@ -1,0 +1,231 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-inter), "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "Consolas", ui-monospace, monospace;
+  --font-heading: var(--font-inter), "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  /* CampusGrow-in Figma Semantic Colors */
+  --color-canvas: var(--cg-bg-canvas);
+  --color-surface: var(--cg-bg-surface);
+  --color-sidebar-surface: var(--cg-bg-sidebar);
+  --color-sidebar-active: var(--cg-bg-sidebar-active);
+  --color-bubble-user: var(--cg-bg-bubble-user);
+  --color-hairline: var(--cg-border-hairline);
+  --color-strong-border: var(--cg-border-strong);
+  --color-brand: var(--cg-brand-primary-bg);
+  --color-brand-text: var(--cg-brand-primary-text);
+  --color-brand-tint: var(--cg-brand-primary-tint);
+  --color-accent-text: var(--cg-brand-accent-text);
+  --color-accent-tint: var(--cg-brand-accent-tint);
+  --color-danger-text: var(--cg-status-danger-text);
+  --color-danger-tint: var(--cg-status-danger-tint);
+  --color-danger-border: var(--cg-status-danger-border);
+  --color-ink: var(--cg-text-ink);
+  --color-ink-muted: var(--cg-text-muted);
+  --color-ink-subtle: var(--cg-text-subtle);
+
+  /* shadcn/ui bindings */
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.2);
+  --radius-2xl: calc(var(--radius) * 1.6);
+}
+
+:root {
+  /* Exact Figma Light Mode Tokens */
+  --cg-bg-canvas: #faf8f4;
+  --cg-bg-sidebar: #f2efe8;
+  --cg-bg-sidebar-active: #e8e4da;
+  --cg-bg-surface: #ffffff;
+  --cg-bg-bubble-user: #edeae2;
+  --cg-border-hairline: #e6e2d8;
+  --cg-border-strong: #d9d4c8;
+  --cg-brand-primary-bg: #135d4b;
+  --cg-brand-primary-text: #135d4b;
+  --cg-brand-primary-tint: #ecf5f2;
+  --cg-brand-accent-text: #9e471c;
+  --cg-brand-accent-tint: #fdf2ec;
+  --cg-status-danger-text: #b91c1c;
+  --cg-status-danger-tint: #fef2f2;
+  --cg-status-danger-border: #e5a5a5;
+  --cg-text-ink: #161b19;
+  --cg-text-muted: #555e5a;
+  --cg-text-subtle: #5b645f;
+
+  /* Mapped shadcn/ui Tokens */
+  --background: var(--cg-bg-canvas);
+  --foreground: var(--cg-text-ink);
+  --card: var(--cg-bg-surface);
+  --card-foreground: var(--cg-text-ink);
+  --popover: var(--cg-bg-surface);
+  --popover-foreground: var(--cg-text-ink);
+  --primary: var(--cg-brand-primary-bg);
+  --primary-foreground: #ffffff;
+  --secondary: var(--cg-bg-sidebar);
+  --secondary-foreground: var(--cg-text-ink);
+  --muted: var(--cg-bg-sidebar);
+  --muted-foreground: var(--cg-text-muted);
+  --accent: var(--cg-bg-sidebar-active);
+  --accent-foreground: var(--cg-text-ink);
+  --destructive: var(--cg-status-danger-text);
+  --border: var(--cg-border-hairline);
+  --input: var(--cg-border-strong);
+  --ring: var(--cg-brand-primary-bg);
+  --radius: 0.625rem;
+  --sidebar: var(--cg-bg-sidebar);
+  --sidebar-foreground: var(--cg-text-ink);
+  --sidebar-primary: var(--cg-brand-primary-bg);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--cg-bg-sidebar-active);
+  --sidebar-accent-foreground: var(--cg-text-ink);
+  --sidebar-border: var(--cg-border-hairline);
+  --sidebar-ring: var(--cg-brand-primary-bg);
+}
+
+.dark {
+  /* Exact Figma Dark Mode Tokens */
+  --cg-bg-canvas: #202422;
+  --cg-bg-sidebar: #1b1f1d;
+  --cg-bg-sidebar-active: #313733;
+  --cg-bg-surface: #272c29;
+  --cg-bg-bubble-user: #343a36;
+  --cg-border-hairline: #3a413d;
+  --cg-border-strong: #4a524d;
+  --cg-brand-primary-bg: #18755e;
+  --cg-brand-primary-text: #4ac4a2;
+  --cg-brand-primary-tint: #142923;
+  --cg-brand-accent-text: #e88b5a;
+  --cg-brand-accent-tint: #2c1d15;
+  --cg-status-danger-text: #f87171;
+  --cg-status-danger-tint: #331c1c;
+  --cg-status-danger-border: #7f2d2d;
+  --cg-text-ink: #ecefec;
+  --cg-text-muted: #b4bdb8;
+  --cg-text-subtle: #8f9994;
+
+  /* Mapped shadcn/ui Tokens */
+  --background: var(--cg-bg-canvas);
+  --foreground: var(--cg-text-ink);
+  --card: var(--cg-bg-surface);
+  --card-foreground: var(--cg-text-ink);
+  --popover: var(--cg-bg-surface);
+  --popover-foreground: var(--cg-text-ink);
+  --primary: var(--cg-brand-primary-bg);
+  --primary-foreground: #ffffff;
+  --secondary: var(--cg-bg-sidebar);
+  --secondary-foreground: var(--cg-text-ink);
+  --muted: var(--cg-bg-sidebar-active);
+  --muted-foreground: var(--cg-text-muted);
+  --accent: var(--cg-bg-sidebar-active);
+  --accent-foreground: var(--cg-text-ink);
+  --destructive: var(--cg-status-danger-text);
+  --border: var(--cg-border-hairline);
+  --input: var(--cg-border-strong);
+  --ring: var(--cg-brand-primary-text);
+  --sidebar: var(--cg-bg-sidebar);
+  --sidebar-foreground: var(--cg-text-ink);
+  --sidebar-primary: var(--cg-brand-primary-bg);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--cg-bg-sidebar-active);
+  --sidebar-accent-foreground: var(--cg-text-ink);
+  --sidebar-border: var(--cg-border-hairline);
+  --sidebar-ring: var(--cg-brand-primary-text);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
+
+/* Subtle Ambient & Craft Utilities (Light & Dark aware) */
+.bg-hero-mesh {
+  background-image:
+    radial-gradient(ellipse 68% 48% at 50% -6%, color-mix(in srgb, var(--cg-brand-primary-bg) 13%, transparent), transparent 72%),
+    radial-gradient(ellipse 42% 36% at 88% 12%, color-mix(in srgb, var(--cg-brand-accent-text) 9%, transparent), transparent 70%);
+}
+
+.bg-dot-grid {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--cg-border-strong) 55%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 22px 22px;
+}
+
+.bg-brand-gradient {
+  background-image: linear-gradient(
+    135deg,
+    var(--cg-brand-primary-bg) 0%,
+    color-mix(in srgb, var(--cg-brand-primary-bg) 82%, #0a3c30) 100%
+  );
+}
+
+.card-interactive {
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 26px -12px rgba(19, 93, 75, 0.18);
+}
+
+.dark .card-interactive:hover {
+  box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.48);
+}
+
+/* Refined thin scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--cg-border-strong);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--cg-text-subtle);
+}
