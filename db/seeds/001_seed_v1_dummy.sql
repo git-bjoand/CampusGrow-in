@@ -23,29 +23,53 @@ INSERT INTO users (email, password_hash, role, is_active) VALUES
   ('partner.pending@demo.local', 'DUMMY_LOCAL_ONLY_REPLACE_BEFORE_USE', 'stakeholder', false)
 ON CONFLICT (email) DO NOTHING;
 
-INSERT INTO students (user_id, nim, full_name, study_program_id, semester, academic_status, interests, skills, experiences, portfolio_links, certificates, public_contact, open_to_discovery)
-SELECT u.id, s.nim, s.full_name, p.id, s.semester, 'active', s.interests, s.skills, s.experiences, s.portfolio_links, s.certificates, s.public_contact, s.open_to_discovery
+INSERT INTO students (user_id, nim, full_name, study_program_id, semester, academic_status, interests, skills, profile_items, whatsapp_contact, show_whatsapp_to_public, open_to_discovery)
+SELECT u.id, s.nim, s.full_name, p.id, s.semester, 'active', s.interests, s.skills, s.profile_items, s.whatsapp_contact, false, s.open_to_discovery
 FROM (VALUES
-  ('student01@campusgrow.local', 'DUMMY26001', 'Mahasiswa Dummy 01', 'IF-S1', 5, ARRAY['machine learning','data'], ARRAY['Python','SQL'], 'Proyek sintetis klasifikasi data untuk latihan portofolio.', '[{"title":"Demo analisis data","url":"https://example.test/portfolio/data-01"}]'::jsonb, '[{"title":"Dasar Python","issuer":"Demo Academy","year":2025}]'::jsonb, 'dummy01@campusgrow.local', true),
-  ('student02@campusgrow.local', 'DUMMY26002', 'Mahasiswa Dummy 02', 'SI-S1', 6, ARRAY['product design','analitik'], ARRAY['Figma','SQL'], 'Prototipe dashboard fiktif untuk studi kasus kelas.', '[{"title":"Prototipe dashboard","url":"https://example.test/portfolio/dashboard-02"}]'::jsonb, '[{"title":"Pengantar UX","issuer":"Demo Academy","year":2025}]'::jsonb, 'dummy02@campusgrow.local', true),
-  ('student03@campusgrow.local', 'DUMMY26003', 'Mahasiswa Dummy 03', 'MN-S1', 4, ARRAY['wirausaha','keuangan'], ARRAY['Excel','riset pasar'], 'Private: studi kasus bisnis simulasi.', '[]'::jsonb, '[]'::jsonb, NULL, false),
-  ('student04@campusgrow.local', 'DUMMY26004', 'Mahasiswa Dummy 04', 'IK-S1', 7, ARRAY['media','komunikasi'], ARRAY['penulisan','produksi konten'], 'Private: latihan kampanye media fiktif.', '[]'::jsonb, '[]'::jsonb, NULL, false),
-  ('student05@campusgrow.local', 'DUMMY26005', 'Mahasiswa Dummy 05', 'HK-S1', 3, '{}'::text[], '{}'::text[], NULL, '[]'::jsonb, '[]'::jsonb, NULL, false),
-  ('student06@campusgrow.local', 'DUMMY26006', 'Mahasiswa Dummy 06', 'TI-S1', 2, '{}'::text[], '{}'::text[], NULL, '[]'::jsonb, '[]'::jsonb, NULL, false)
-) AS s(email,nim,full_name,program_code,semester,interests,skills,experiences,portfolio_links,certificates,public_contact,open_to_discovery)
+  ('student01@campusgrow.local', 'DUMMY26001', 'Mahasiswa Dummy 01', 'IF-S1', 5, ARRAY['machine learning','data'], ARRAY['Python','SQL'], '[{"id":"s01-project","type":"project","title":"Demo analisis data","organization":"Latihan portofolio","period":"2025","description":"Proyek sintetis klasifikasi data.","project_url":"https://example.test/portfolio/data-01"},{"id":"s01-achievement","type":"achievement","title":"Dasar Python","organization":"Demo Academy","period":"2025","description":"Sertifikat latihan.","attachment_label":"Sertifikat"}]'::jsonb, 'dummy01@campusgrow.local', true),
+  ('student02@campusgrow.local', 'DUMMY26002', 'Mahasiswa Dummy 02', 'SI-S1', 6, ARRAY['product design','analitik'], ARRAY['Figma','SQL'], '[{"id":"s02-project","type":"project","title":"Prototipe dashboard","organization":"Studi kasus kelas","period":"2025","description":"Prototipe fiktif.","project_url":"https://example.test/portfolio/dashboard-02"},{"id":"s02-achievement","type":"achievement","title":"Pengantar UX","organization":"Demo Academy","period":"2025","description":"Sertifikat latihan."}]'::jsonb, 'dummy02@campusgrow.local', true),
+  ('student03@campusgrow.local', 'DUMMY26003', 'Mahasiswa Dummy 03', 'MN-S1', 4, ARRAY['wirausaha','keuangan'], ARRAY['Excel','riset pasar'], '[]'::jsonb, NULL, false),
+  ('student04@campusgrow.local', 'DUMMY26004', 'Mahasiswa Dummy 04', 'IK-S1', 7, ARRAY['media','komunikasi'], ARRAY['penulisan','produksi konten'], '[]'::jsonb, NULL, false),
+  ('student05@campusgrow.local', 'DUMMY26005', 'Mahasiswa Dummy 05', 'HK-S1', 3, '{}'::text[], '{}'::text[], '[]'::jsonb, NULL, false),
+  ('student06@campusgrow.local', 'DUMMY26006', 'Mahasiswa Dummy 06', 'TI-S1', 2, '{}'::text[], '{}'::text[], '[]'::jsonb, NULL, false)
+) AS s(email,nim,full_name,program_code,semester,interests,skills,profile_items,whatsapp_contact,open_to_discovery)
 JOIN users u ON u.email = s.email AND u.role = 'student'
 JOIN study_programs p ON p.code = s.program_code
 ON CONFLICT (user_id) DO NOTHING;
 
-INSERT INTO lecturers (user_id, campus_staff_id, full_name, study_program_id, expertise, experiences, public_contact, open_to_supervision)
-SELECT u.id, l.campus_staff_id, l.full_name, p.id, l.expertise, l.experiences, l.public_contact, l.open_to_supervision
+INSERT INTO lecturers (user_id, campus_staff_id, full_name, study_program_id, expertise, profile_items, whatsapp_contact, show_whatsapp_to_public, open_to_supervision)
+SELECT u.id, l.campus_staff_id, l.full_name, p.id, l.expertise, l.profile_items, l.whatsapp_contact, false, l.open_to_supervision
 FROM (VALUES
-  ('dosen.ai@campusgrow.local', 'DUMMY-DOSEN-001', 'Dosen Dummy AI', 'IF-S1', ARRAY['AI','machine learning'], 'Pengalaman supervisi proyek sintetis.', 'dosen.ai@campusgrow.local', true),
-  ('dosen.bisnis@campusgrow.local', 'DUMMY-DOSEN-002', 'Dosen Dummy Bisnis', 'MN-S1', ARRAY['bisnis','kewirausahaan'], 'Profil pengajar simulasi.', NULL, false)
-) AS l(email,campus_staff_id,full_name,program_code,expertise,experiences,public_contact,open_to_supervision)
+  ('dosen.ai@campusgrow.local', 'DUMMY-DOSEN-001', 'Dosen Dummy AI', 'IF-S1', ARRAY['AI','machine learning'], '[{"id":"l01-experience","type":"experience","title":"Supervisi proyek","organization":"Demo Fakultas","period":"2024-2025","description":"Pengalaman supervisi proyek sintetis."}]'::jsonb, 'dosen.ai@campusgrow.local', true),
+  ('dosen.bisnis@campusgrow.local', 'DUMMY-DOSEN-002', 'Dosen Dummy Bisnis', 'MN-S1', ARRAY['bisnis','kewirausahaan'], '[{"id":"l02-publication","type":"publication","title":"Profil pengajar simulasi","organization":"Demo Fakultas","period":"2025","description":"Publikasi contoh untuk seed."}]'::jsonb, NULL, false)
+) AS l(email,campus_staff_id,full_name,program_code,expertise,profile_items,whatsapp_contact,open_to_supervision)
 JOIN users u ON u.email = l.email AND u.role = 'lecturer'
 LEFT JOIN study_programs p ON p.code = l.program_code
 ON CONFLICT (user_id) DO NOTHING;
+
+-- Master akademik dummy: semua akun demo yang sudah aktif memiliki baris academic_master
+-- dengan claimed_by_user_id terisi. Ditambah 1 mahasiswa & 1 dosen BELUM diklaim untuk demo alur klaim.
+INSERT INTO academic_master (role, academic_id, campus_email, full_name, department, cohort_year, claimed_by_user_id, claimed_at)
+SELECT m.role, m.academic_id, m.campus_email, m.full_name, m.department, m.cohort_year, u.id, now()
+FROM (VALUES
+  ('student', 'DUMMY26001', 'student01@campusgrow.local', 'Mahasiswa Dummy 01', 'Fakultas Teknik', 2023),
+  ('student', 'DUMMY26002', 'student02@campusgrow.local', 'Mahasiswa Dummy 02', 'Fakultas Teknik', 2023),
+  ('student', 'DUMMY26003', 'student03@campusgrow.local', 'Mahasiswa Dummy 03', 'Fakultas Ekonomi dan Bisnis', 2024),
+  ('student', 'DUMMY26004', 'student04@campusgrow.local', 'Mahasiswa Dummy 04', 'Fakultas Ilmu Sosial dan Ilmu Politik', 2022),
+  ('student', 'DUMMY26005', 'student05@campusgrow.local', 'Mahasiswa Dummy 05', 'Fakultas Hukum', 2025),
+  ('student', 'DUMMY26006', 'student06@campusgrow.local', 'Mahasiswa Dummy 06', 'Fakultas Teknik', 2026),
+  ('lecturer', 'DUMMY-DOSEN-001', 'dosen.ai@campusgrow.local', 'Dosen Dummy AI', 'Fakultas Teknik', NULL),
+  ('lecturer', 'DUMMY-DOSEN-002', 'dosen.bisnis@campusgrow.local', 'Dosen Dummy Bisnis', 'Fakultas Ekonomi dan Bisnis', NULL)
+) AS m(role,academic_id,campus_email,full_name,department,cohort_year)
+JOIN users u ON LOWER(u.email) = LOWER(m.campus_email)
+ON CONFLICT (academic_id) DO NOTHING;
+
+-- 1 mahasiswa & 1 dosen dummy di academic_master yang BELUM diklaim (untuk demo alur klaim akun).
+INSERT INTO academic_master (role, academic_id, campus_email, full_name, department, cohort_year)
+VALUES
+  ('student', 'DUMMY26999', 'student.unclaimed@campusgrow.local', 'Mahasiswa Dummy Belum Diklaim', 'Fakultas Teknik', 2023),
+  ('lecturer', 'DUMMY-DOSEN-099', 'dosen.unclaimed@campusgrow.local', 'Dosen Dummy Belum Diklaim', 'Fakultas Teknik', NULL)
+ON CONFLICT (academic_id) DO NOTHING;
 
 INSERT INTO crawl_sources (slug, name, target_type, adapter_type, base_url, is_enabled) VALUES
   ('karirhub', 'KarirHub Publik', 'job', 'html_scraper', 'https://example.test/karirhub', true),

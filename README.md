@@ -36,11 +36,12 @@ flowchart TB
 - **Task Decomposition**: permintaan dipecah menjadi langkah seperti memahami maksud, mencari record, memeriksa kelayakan/privasi, lalu menyusun jawaban. Panel **Langkah Agen** memperlihatkan ringkasan langkah dan tool, bukan chain-of-thought internal.
 - **Confidence-Gated HITL**: keputusan lomba/broadcast memakai gate confidence untuk Admin; perubahan profil via chat memakai konfirmasi eksplisit pengguna sebelum menulis.
 
-### Empat role aktif di core MVP
+### Empat role terautentikasi di core MVP, ditambah guest terbatas
 
 - `student`: rekomendasi lomba dan magang/loker dengan kecocokan terbaik di atas dan opsi bidang lain di bawah; hasil tetap tersedia untuk profil kosong. Mendapat analisis skill-gap dan saran belajar/pengalaman, mencari dosen `open_to_supervision = true` serta rekan `open_to_discovery = true`, dan mengubah profil/privasi melalui konfirmasi.
 - `lecturer`: mencari peluang untuk dibagikan dan mahasiswa opt-in untuk riset, proyek, atau lomba.
-- `stakeholder`: setelah disetujui `admin_cdc`, mencari kandidat proyek yang membuka profil. Hasil dapat memuat skill, pengalaman, portofolio/karya, sertifikat, serta `public_contact`. Profil Private tidak pernah ditampilkan.
+- `stakeholder`: setelah disetujui `admin_cdc`, mencari kandidat proyek yang membuka profil. Hasil dapat memuat skill, pengalaman, portofolio/karya, sertifikat, serta `whatsapp_contact` bila `show_whatsapp_to_public=true`. Profil Private tidak pernah ditampilkan.
+- `guest`: tanpa login di `/chat`, hanya memakai `search_students` untuk profil opt-in (`open_to_discovery=true`), maksimal 5 profil per query. Data terbatas pada nama, prodi, angkatan, ringkasan skill/minat, tautan publik, dan WhatsApp bila `show_whatsapp_to_public=true`. Guest tidak mendapat NIM, email kampus, IPK, proyek privat, dosen, atau loker/lomba internal. Kuota harian **10 pesan/hari** per kombinasi `IP + guest_id` (reset pukul 00:00 WIB/UTC+7 pada counter in-memory MVP) dan rate limit **3 request/menit** per `IP + guest_id`. `guest_id` disimpan di cookie HttpOnly `cg_guest_id` (UUID v4, `SameSite=Lax`, `Path=/`, `Max-Age=2592000`) yang dibuat `apps/api` pada request guest pertama tanpa session login.
 - `admin_cdc`: mengelola lomba dan approval, Quick-Paste URL/teks, broadcast WhatsApp, sumber crawler, arsip loker salah, dan persetujuan stakeholder.
 
 ## 3. Teknologi (Tech Stack)
@@ -97,9 +98,9 @@ Perintah sync memasang dependency workspace, bukan menjalankan platform lengkap.
 
 ## 7. Contoh Penggunaan (Usage Example)
 
-1. **Mahasiswa** masuk lalu bertanya, “Lomba teknologi yang masih buka apa yang paling cocok, dan opsi bidang lain apa?” Chat menampilkan hasil berurutan, langkah agen, dan kartu dari DB. Pertanyaan “kalau magang data analyst kurangnya apa?” menghasilkan gap serta saran belajar/pengalaman.
+1. **Mahasiswa** masuk atau klaim profil dari `/login` dengan email kampus + NIM + password baru; master akademik dummy harus cocok. Lalu bertanya, “Lomba teknologi yang masih buka apa yang paling cocok, dan opsi bidang lain apa?” Chat menampilkan hasil berurutan, langkah agen, dan kartu dari DB. Pertanyaan “kalau magang data analyst kurangnya apa?” menghasilkan gap serta saran belajar/pengalaman.
 2. **Dosen** meminta peluang yang cocok untuk dibagikan, lalu mencari mahasiswa yang memilih `open_to_discovery = true` untuk riset atau lomba.
-3. **Stakeholder** setelah akunnya disetujui admin menjelaskan kebutuhan website. Kandidat yang tampil hanya mahasiswa Public, lengkap dengan informasi profil yang tersedia dan `public_contact`.
+3. **Guest** mencari talenta di `/chat` dengan batas proyeksi dan kuota; untuk akses lebih lanjut, ajukan akun stakeholder. **Stakeholder** setelah akunnya disetujui admin menjelaskan kebutuhan website. Kandidat yang tampil hanya mahasiswa Public dan field sesuai izin.
 4. **Admin CDC** memeriksa lomba dengan confidence sedang, membaca `eligibility_quote`, lalu memilih **Approve & Kirim WA** atau **Reject**. Kandidat confidence tinggi hanya diproses otomatis jika kelayakan kampus dan field wajib lengkap; mode manual dapat memaksa review.
 
 ## 8. Kredensial Demo (Demo Credentials)
@@ -118,7 +119,7 @@ Seed demo sintetis ada di [`db/seeds/001_seed_v1_dummy.sql`](db/seeds/001_seed_v
 
 | Anggota | Fokus tanggung jawab |
 | --- | --- |
-| **Bagastio Putra Joandri** | Project Manager & All-Rounder: arsitektur, Agentic AI `/chat`, kontrak API, dan integrasi. |
+| **Bagastio Putra Joandri** | Project Manager: arsitektur, Agentic AI `/chat`, kontrak API, dan integrasi. |
 | **Rayhan Ramadhan** | Crawler & Engine: `services/engine`, crawler loker/lomba, ekstraksi, dan pengumuman WhatsApp. |
 | **Zackri Kurnia Amri** | Fullstack Developer: operasional/CRUD `apps/api`, auth/session, integrasi `apps/web`, dan database. |
 | **Amelia Amanatul Islam** | UI/UX Designer & Frontend: desain serta komponen `apps/web` untuk 5 route utama tanpa bloat. |

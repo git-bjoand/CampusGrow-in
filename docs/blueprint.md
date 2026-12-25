@@ -16,16 +16,16 @@ Ruang lingkupnya satu perguruan tinggi. Data prodi, mahasiswa, dan dosen adalah 
 
 | Rute | Fungsi |
 | --- | --- |
-| `/chat` | Satu-satunya antarmuka pencarian peluang, skill-gap, dosen, rekan, dan talenta. Pengguna bertanya dalam bahasa biasa. Jawaban ringkas disertai panel kecil **Langkah Agen** yang memperlihatkan tahapan dan tool yang dipanggil, serta kartu hasil terstruktur yang sumbernya database. Kartu membuka detail dalam modal/drawer. Tidak ada feed atau halaman eksplorasi terpisah. |
-| `/admin` | Panel operasional CDC untuk `admin_cdc`, dengan tab **Lomba & Approval Gate (HITL)**, **Broadcast WA**, **Sumber Crawler**, dan **Pengecualian & Akses**. Tab terakhir mencakup arsip loker salah dan persetujuan akun stakeholder. |
+| `/chat` | Antarmuka pencarian. Guest tanpa login hanya memakai `search_students` untuk profil `open_to_discovery=true`, maksimal 5 hasil dengan proyeksi publik terbatas. Guest dibatasi 10 pesan/hari per `IP + guest_id` (reset pukul 00:00 WIB/UTC+7) dan 3 request/menit, tanpa `chat_sessions`; browser mengirim sliding window maksimal 6 pesan tunggal terakhir. `guest_id` disimpan di cookie HttpOnly `cg_guest_id`. Stakeholder terverifikasi mendapat lapisan kedua setelah persetujuan `admin_cdc`. Role login memakai tool sesuai izin. Tidak ada feed atau halaman eksplorasi terpisah. |
+| `/admin` | Panel operasional CDC untuk `admin_cdc`, dengan empat tab: **Validasi & Akses**, **Kurasi Peluang** (loker/lomba draft/review/publish + trigger crawler), **Profil & Master Akademik** (data master akademik & status klaim), dan **WhatsApp & Log** (status bot/grup WA, log crawler, pengaturan ringan). |
 
 ### Halaman sekunder dan kanal
 
 | Rute/kanal | Fungsi |
 | --- | --- |
 | `/` | Landing page ringkas dengan CTA Masuk; pengguna yang sudah login diarahkan ke halaman sesuai role. |
-| `/login` | Login email dan kata sandi akun dummy lokal, dengan tombol quick-demo untuk pengembangan. |
-| `/profile` | Profil mahasiswa. Data akademik hanya-baca; profil mandiri mencakup `interests`, `skills`, `experiences`, `portfolio_links`, `certificates`, `public_contact`, serta `open_to_discovery` yang default-nya `false` (Private). |
+| `/login` | Tab Masuk dan Daftar/Aktivasi. Mahasiswa/dosen memasukkan email kampus, NIM atau NIDN/NIP, dan password baru; backend mencocokkan master akademik dummy. Quick-demo hanya untuk akun aktif sintetis. |
+| `/profile` | Profil mahasiswa/dosen. Data akademik hanya-baca; field mandiri memakai `profile_items` JSONB array objek bertipe `experience|project|achievement|publication`, dengan judul, organisasi, periode, deskripsi, dan bukti opsional pada item yang sama (`project_url`, `attachment_url`, `attachment_label`). Allowlist kedua role mencakup `profile_items`; `student` juga mengedit `interests`, `skills`, `whatsapp_contact`, `open_to_discovery` default `false`, `show_whatsapp_to_public` default `false`; `lecturer` mengedit `expertise`, `whatsapp_contact`, `open_to_supervision` default `false`, dan `show_whatsapp_to_public` default `false`. |
 | WhatsApp | Pengumuman lomba satu arah ke grup resmi kampus. Bukan kanal percakapan atau pencarian. |
 
 ## 3. Perjalanan per role
@@ -34,7 +34,7 @@ Ruang lingkupnya satu perguruan tinggi. Data prodi, mahasiswa, dan dosen adalah 
 
 Mahasiswa meminta rekomendasi lomba atau loker/magang lewat `/chat`. Urutan teratas memuat hasil paling cocok; peluang bidang lain tetap ditampilkan di bawah sebagai opsi, agar minat lama tidak membatasi eksplorasi. Profil kosong tetap mendapat hasil umum. Mahasiswa juga dapat bertanya, misalnya “kalau magang di posisi X kurangnya apa?”, lalu menerima analisis skill-gap serta saran belajar atau pengalaman untuk menutup gap.
 
-Mahasiswa dapat mencari dosen yang `open_to_supervision = true` dan rekan lomba yang `open_to_discovery = true`. Permintaan perubahan skill, minat, portofolio, atau privasi melalui chat menghasilkan kartu konfirmasi sebelum data ditulis.
+Mahasiswa dapat mencari dosen yang `open_to_supervision = true` dan rekan lomba yang `open_to_discovery = true`. Di `/profile`, pemilik mengatur skill, minat, tautan publik, nomor WhatsApp melalui `whatsapp_contact`, `open_to_discovery`, dan `show_whatsapp_to_public`. Permintaan perubahan lewat chat menghasilkan kartu konfirmasi sebelum data ditulis.
 
 ### Dosen (`lecturer`)
 
@@ -42,7 +42,7 @@ Dosen menggunakan chat untuk mencari peluang yang dapat dibagikan kepada mahasis
 
 ### Stakeholder (`stakeholder`)
 
-Akun stakeholder baru aktif setelah disetujui `admin_cdc`. Stakeholder menjelaskan kebutuhan proyek, contohnya pembuatan website dengan spesifikasi tertentu. Chat menampilkan kandidat hanya dari mahasiswa dengan `open_to_discovery = true`, termasuk profil, skill, pengalaman, tautan portofolio/karya, sertifikat, dan `public_contact`. Profil Private tidak pernah ditampilkan.
+Akun stakeholder baru aktif setelah disetujui `admin_cdc`. Stakeholder terverifikasi menjadi lapisan kedua untuk akses/kuota lebih besar daripada guest. Chat menampilkan kandidat hanya dari mahasiswa `open_to_discovery = true` dan field sesuai izin. Profil Private tidak pernah ditampilkan.
 
 ### Admin CDC (`admin_cdc`)
 
@@ -54,7 +54,7 @@ AI bukan sekadar pembuat teks. Agen mengurai permintaan menjadi langkah, memilih
 
 Crawler loker mencakup LinkedIn, Jobstreet, Glints, Kalibrr, dan Karirhub melalui adapter yang diizinkan. AI Crawler lomba mencari berdasarkan keyword, memeriksa URL duplikat dan mengekstrak fakta. Tidak ada bypass CAPTCHA atau login-wall. WhatsApp hanya untuk pengumuman lomba.
 
-Semua data akademik mahasiswa dan dosen pada kompetisi menggunakan seed sintetis. Informasi eksternal yang dikumpulkan crawler tetap harus ditinjau sesuai aturan sumber, kelayakan, dan tanggal.
+Semua data akademik mahasiswa dan dosen pada kompetisi menggunakan seed sintetis. Master akademik dummy memvalidasi klaim akun melalui pasangan email kampus + NIM/NIDN/NIP; produksi dapat mengganti pemeriksaan dengan SIAKAD/SSO tanpa mengubah alur UI. Informasi eksternal crawler tetap ditinjau sesuai sumber, kelayakan, dan tanggal.
 
 ## 5. Confidence-Gated Human-in-the-Loop
 

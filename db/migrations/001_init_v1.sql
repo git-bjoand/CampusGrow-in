@@ -28,10 +28,9 @@ CREATE TABLE students (
   academic_status text NOT NULL DEFAULT 'active' CHECK (academic_status IN ('active','leave','graduated','inactive')),
   interests text[] NOT NULL DEFAULT '{}',
   skills text[] NOT NULL DEFAULT '{}',
-  experiences text,
-  portfolio_links jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(portfolio_links) = 'array'),
-  certificates jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(certificates) = 'array'),
-  public_contact text,
+  profile_items jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(profile_items) = 'array'),
+  whatsapp_contact text,
+  show_whatsapp_to_public boolean NOT NULL DEFAULT false,
   open_to_discovery boolean NOT NULL DEFAULT false,
   profile_hash text,
   profile_embedding vector(768),
@@ -44,12 +43,26 @@ CREATE TABLE lecturers (
   full_name text NOT NULL,
   study_program_id smallint REFERENCES study_programs(id),
   expertise text[] NOT NULL DEFAULT '{}',
-  experiences text,
-  public_contact text,
+  profile_items jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(profile_items) = 'array'),
+  whatsapp_contact text,
+  show_whatsapp_to_public boolean NOT NULL DEFAULT false,
   open_to_supervision boolean NOT NULL DEFAULT false,
   profile_hash text,
   profile_embedding vector(768),
   updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE academic_master (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  role text NOT NULL CHECK (role IN ('student','lecturer')),
+  academic_id text UNIQUE NOT NULL,
+  campus_email text UNIQUE NOT NULL,
+  full_name text NOT NULL,
+  department text NOT NULL,
+  cohort_year integer,
+  claimed_by_user_id uuid UNIQUE REFERENCES users(id) ON DELETE SET NULL,
+  claimed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE crawl_sources (
