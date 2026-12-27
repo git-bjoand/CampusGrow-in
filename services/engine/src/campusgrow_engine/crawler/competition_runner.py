@@ -107,6 +107,7 @@ def process_competition_url(
         source_url=page.canonical_url,
         discovered_keyword=discovered_keyword,
         llm_client=llm_client,
+        observed_links=page.links,
     )
     followups: list[str] = []
     if extraction.is_competition and (
@@ -125,6 +126,7 @@ def process_competition_url(
                 source_url=page.canonical_url,
                 discovered_keyword=discovered_keyword,
                 llm_client=llm_client,
+                observed_links=page.links,
             )
     result = evaluate_competition_gate(
         extraction,

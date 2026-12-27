@@ -45,6 +45,7 @@ class CompetitionExtraction(BaseModel):
     opens_at: str | None = None
     deadline_at: str | None = None
     summary: str | None = None
+    ai_reasoning: str | None = None
 
 
 class CompetitionCandidate(BaseModel):
@@ -70,6 +71,7 @@ class CompetitionCandidate(BaseModel):
     deadline_at: datetime | None = None
     content_hash: str = ""
     followup_urls: list[str] = Field(default_factory=list)
+    ai_reasoning: str | None = None
 
     def model_post_init(self, __context) -> None:
         if not self.content_hash:
@@ -87,6 +89,7 @@ class CompetitionGateResult(BaseModel):
     adjusted_confidence: float = 0.0
     rendered_wa_message: str | None = None
     candidate: CompetitionCandidate | None = None
+    ai_reasoning: str | None = None
 
 
 class CompetitionCrawlSummary(BaseModel):

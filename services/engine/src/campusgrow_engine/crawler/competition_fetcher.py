@@ -31,6 +31,7 @@ class _HTMLLinks(HTMLParser):
         super().__init__()
         self.links: list[tuple[str, str]] = []
         self.poster: str | None = None
+        self.twitter_poster: str | None = None
         self._href: str | None = None
         self._anchor: list[str] = []
 
@@ -40,6 +41,8 @@ class _HTMLLinks(HTMLParser):
             self._href, self._anchor = attrs["href"], []
         if tag == "meta" and attrs.get("property", "").lower() == "og:image":
             self.poster = attrs.get("content")
+        if tag == "meta" and attrs.get("name", "").lower() == "twitter:image":
+            self.twitter_poster = attrs.get("content")
 
     def handle_data(self, data):
         if self._href is not None:
@@ -69,9 +72,9 @@ def fetch_page_content(
                 content_type = response.headers.get("content-type", "").split(";")[0].lower()
                 if content_type == "application/pdf" or response.content.startswith(b"%PDF"):
                     reader = PdfReader(BytesIO(response.content))
-                    text = "\n\n".join(
-                        (page.extract_text() or "") for page in reader.pages[:50]
-                    )[:25000]
+                    text = "\n\n".join((page.extract_text() or "") for page in reader.pages[:50])[
+                        :25000
+                    ]
                     return FetchedPage(
                         url=url,
                         canonical_url=canonicalize_url(url),
@@ -97,7 +100,8 @@ def fetch_page_content(
             parser = _HTMLLinks()
             parser.feed(raw)
             links = [(urljoin(final_url, href), anchor) for href, anchor in parser.links]
-            poster = urljoin(final_url, parser.poster) if parser.poster else None
+            poster_value = parser.poster or parser.twitter_poster
+            poster = urljoin(final_url, poster_value) if poster_value else None
             text = trafilatura.extract(raw) or strip_html(raw)
             text = text[:25000]
         return FetchedPage(
