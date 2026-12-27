@@ -12,6 +12,7 @@ dependencies = [
   "pydantic>=2.8",
   "pydantic-settings>=2.5",
   "pypdf>=4.0",
+  "playwright>=1.49",
   "pyyaml>=6.0",
   "trafilatura>=1.12",
 ]

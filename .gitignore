@@ -3,6 +3,8 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
+logs/
+data/
 
 node_modules/
 .next/
@@ -16,3 +18,8 @@ Thumbs.db
 
 # Local backup of detailed reference specs (ignored from repo)
 docs/archive/
+
+# Personal AI agent skills & local editor configs
+.agents/
+.claude/
+.cursor/

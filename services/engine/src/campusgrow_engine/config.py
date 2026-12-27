@@ -16,6 +16,16 @@ class EngineSettings(BaseSettings):
     embedding_dim: int = 768
     search_api_provider: str = "ddg_free"
     wa_delivery_mode: str = "manual"
+    campus_name: str = ""
+    campus_aliases: str = ""
+    app_timezone: str = "Asia/Jakarta"
+    search_api_key: str | None = None
+    jobs_api_key: str | None = None
+    auto_publish_threshold: float = 0.85
+    wa_require_approval: bool = False
+    wa_group_id: str | None = None
+    crawler_http_timeout_seconds: float = 15.0
+    crawler_user_agent: str = "CampusGrowIn-Crawler/0.1 (+https://campusgrow.local)"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
