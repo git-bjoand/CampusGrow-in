@@ -44,9 +44,47 @@ def test_dispatch_routes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Non
     src = SourceSpec(slug="x", name="X", adapter_type="html_scraper", base_url="https://x")
     scheduler.dispatch_source(src, dry_run=True, cookies_dir=tmp_path)
     assert calls[-1][1]["listing_url"] == "https://x" and calls[-1][1]["cookies_file"] == cookie
+    src = SourceSpec(
+        slug="linkedin",
+        name="LinkedIn",
+        adapter_type="html_scraper",
+        base_url="https://www.linkedin.com/jobs/search/?location=Indonesia",
+    )
+    scheduler.dispatch_source(
+        src, dry_run=True, cookies_dir=tmp_path, keyword="Data Analyst", kind="internship",
+        location="asia",
+    )
+    assert "keywords=Data+Analyst" in calls[-1][1]["listing_url"]
+    assert "f_E=1" in calls[-1][1]["listing_url"]
+    assert "geoId=102393603" in calls[-1][1]["listing_url"]
     src = SourceSpec(slug="x", name="X", adapter_type="search_api", base_url="https://x")
     scheduler.dispatch_source(src, dry_run=True, keywords_override=["kw"])
     assert calls[-1][1]["keyword"] == "kw"
+
+
+def test_dispatch_forwards_callbacks(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+    def on_item(item):
+        pass
+
+    def on_outcome(outcome):
+        pass
+    monkeypatch.setattr(
+        scheduler, "run_job_source", lambda *a, **k: calls.append(("job", k)) or {"status": "ok"}
+    )
+    monkeypatch.setattr(
+        scheduler, "run_browser_agent", lambda **k: calls.append(("browser", k)) or {"status": "ok"}
+    )
+    scheduler.dispatch_source(
+        SourceSpec(slug="fast", name="Fast", adapter_type="rss", base_url="https://x"),
+        on_item=on_item,
+    )
+    scheduler.dispatch_source(
+        SourceSpec(slug="browser", name="Browser", adapter_type="html_scraper", base_url="https://x"),
+        on_outcome=on_outcome,
+    )
+    assert calls[0][1]["on_item"] is on_item
+    assert calls[1][1]["on_outcome"] is on_outcome
 
 
 def test_scheduler_tick_mode_and_refresh(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -90,3 +128,22 @@ def test_sources_local_cli(
     monkeypatch.setattr("sys.argv", ["crawler", "sources", "list", "--local"])
     assert cli.main() == 0
     assert "bing-competitions" in capsys.readouterr().out
+
+
+def test_sources_run_dry_run_uses_default_source(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from campusgrow_engine.crawler import __main__ as cli
+    from campusgrow_engine.crawler.models import ALL_DEFAULT_SOURCES
+
+    calls = []
+    monkeypatch.setattr(cli, "open_pool", lambda: calls.append("open_pool"))
+    monkeypatch.setattr(cli, "dispatch_source", lambda source, **kwargs: source.slug)
+    monkeypatch.setattr(
+        "sys.argv", ["crawler", "sources", "run", "--slug", "linkedin", "--dry-run"]
+    )
+
+    assert cli.main() == 0
+    assert calls == []
+    assert capsys.readouterr().out.splitlines()[-1] == '"linkedin"'
+    assert any(source.slug == "linkedin" for source in ALL_DEFAULT_SOURCES)

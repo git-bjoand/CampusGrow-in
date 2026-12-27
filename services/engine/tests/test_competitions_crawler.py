@@ -6,6 +6,7 @@ import pytest
 from campusgrow_engine.crawler.competition_extractor import (
     evaluate_competition_gate,
     extract_competition_llm,
+    normalize_deadline_wib,
 )
 from campusgrow_engine.crawler.competition_fetcher import (
     FetchedPage,
@@ -30,6 +31,7 @@ from campusgrow_engine.crawler.repository import (
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 QUOTE = "Terbuka untuk seluruh mahasiswa aktif D3/D4/S1 di Indonesia."
 
+
 @pytest.mark.parametrize(
     "url",
     [
@@ -43,6 +45,7 @@ def test_google_drive_download_url(url):
         "https://drive.google.com/uc?export=download&id=abcdefghij"
     )
 
+
 @pytest.mark.parametrize(
     "url",
     ["https://example.org/file/d/abcdefghij", "https://drive.google.com/open?id=short"],
@@ -50,12 +53,14 @@ def test_google_drive_download_url(url):
 def test_google_drive_download_url_rejects_other_urls(url):
     assert google_drive_download_url(url) is None
 
+
 @pytest.mark.parametrize("decision, hours", list(SEEN_TTL_HOURS.items()) + [("other", 24)])
 def test_should_skip_seen_ttl(decision, hours):
     now = datetime(2026, 1, 1, tzinfo=UTC)
     assert should_skip_seen(decision, now - timedelta(hours=hours - 1), now=now)
     assert not should_skip_seen(decision, now - timedelta(hours=hours), now=now)
     assert not should_skip_seen(decision, None, now=now)
+
 
 def test_get_active_seen_hashes():
     now = datetime(2026, 1, 1, tzinfo=UTC)
@@ -75,24 +80,38 @@ def test_get_active_seen_hashes():
         Connection(), ["active", "expired"], target_type="competition", now=now
     ) == {"active"}
 
+
 def test_upsert_competition_sql_safe_merge():
     class Connection:
         def execute(self, query, params):
             if "INSERT INTO competitions" in query:
-                assert (
-                    "COALESCE(EXCLUDED.registration_url, competitions.registration_url)" in query
-                )
+                assert "COALESCE(EXCLUDED.registration_url, competitions.registration_url)" in query
                 assert "COALESCE(EXCLUDED.source_id, competitions.source_id)" in query
                 assert "WHEN competitions.status = 'published' THEN 'published'" in query
                 return SimpleNamespace(fetchone=lambda: ("id", False))
             return SimpleNamespace(fetchone=lambda: ("id",))
 
     candidate = SimpleNamespace(
-        source_url="https://example.org", registration_url=None, title="Title",
-        organizer=None, category=None, team_mode=None, tags=[], fee_text=None,
-        prize_text=None, content="Content", eligibility=None, eligibility_quote=None,
-        campus_eligible=None, ai_confidence=None, discovered_keyword=None, poster_url=None,
-        guidebook_url=None, opens_at=None, deadline_at=None, content_hash="hash",
+        source_url="https://example.org",
+        registration_url=None,
+        title="Title",
+        organizer=None,
+        category=None,
+        team_mode=None,
+        tags=[],
+        fee_text=None,
+        prize_text=None,
+        content="Content",
+        eligibility=None,
+        eligibility_quote=None,
+        campus_eligible=None,
+        ai_confidence=None,
+        discovered_keyword=None,
+        poster_url=None,
+        guidebook_url=None,
+        opens_at=None,
+        deadline_at=None,
+        content_hash="hash",
     )
     assert upsert_competition(
         Connection(), source_id=None, candidate=candidate, status="draft"
@@ -192,6 +211,53 @@ def test_llm_retries_without_response_format():
     assert len(calls) == 2 and "response_format" not in calls[1]
 
 
+def test_observed_links_in_prompt():
+    calls = []
+    client = SimpleNamespace(
+        chat=SimpleNamespace(
+            completions=SimpleNamespace(
+                create=lambda **kw: (
+                    calls.append(kw)
+                    or SimpleNamespace(
+                        choices=[SimpleNamespace(message=SimpleNamespace(content="{}"))]
+                    )
+                )
+            )
+        )
+    )
+    extract_competition_llm(
+        "page",
+        source_url="https://x",
+        observed_links=[("https://forms.gle/abc", "Daftar")],
+        llm_client=client,
+    )
+    assert "https://forms.gle/abc | Daftar" in calls[0]["messages"][0]["content"]
+
+
+def test_normalize_deadline_wib():
+    midnight = datetime(2026, 12, 27, tzinfo=UTC)
+    assert normalize_deadline_wib(midnight, "Deadline 27 Desember") == datetime(
+        2026, 12, 27, 16, 59, tzinfo=UTC
+    )
+    assert normalize_deadline_wib(midnight, "Deadline 00:00 UTC") == midnight
+
+
+def test_ai_reasoning_flows_and_wib_message():
+    result = evaluate_competition_gate(
+        extraction(ai_reasoning="Syarat mahasiswa jelas."),
+        source_url="https://x",
+        raw_text=QUOTE,
+        now=NOW,
+    )
+    assert "Syarat mahasiswa jelas." in result.ai_reasoning
+    assert result.ai_reasoning == result.candidate.ai_reasoning
+    assert "31 Des 2026, 06:59 WIB" in result.rendered_wa_message
+    review = evaluate_competition_gate(
+        extraction(ai_reasoning="Cek syarat."), source_url="https://x", raw_text="", now=NOW
+    )
+    assert "Kutipan syarat tidak ditemukan" in review.ai_reasoning
+
+
 def test_gate_publish_and_approval():
     result = evaluate_competition_gate(
         extraction(), source_url="https://x", raw_text=QUOTE, now=NOW
@@ -249,6 +315,19 @@ def test_fetch_html_mock_transport():
     assert page.poster_url == "https://example.org/poster.jpg"
     assert page.links == [("https://example.org/faq", "FAQ")]
     assert "Competition" in page.text
+
+
+def test_fetch_twitter_poster_fallback():
+    def handler(_request):
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/html"},
+            text='<meta name="twitter:image" content="/hero.jpg">',
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True) as client:
+        page = fetch_page_content("https://example.org", client=client)
+    assert page.poster_url == "https://example.org/hero.jpg"
 
 
 def test_two_hop_clarification(monkeypatch):

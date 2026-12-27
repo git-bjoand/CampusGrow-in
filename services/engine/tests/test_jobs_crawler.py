@@ -6,6 +6,7 @@ import campusgrow_engine.crawler.runner as runner_module
 import httpx
 from campusgrow_engine.crawler.__main__ import configure_logging, export_jobs
 from campusgrow_engine.crawler.adapters import (
+    build_source_search_url,
     iter_jobs,
     parse_dealls_payload,
     parse_kalibrr_payload,
@@ -18,8 +19,10 @@ from campusgrow_engine.crawler.models import DEFAULT_JOB_SOURCES, JobCandidate, 
 from campusgrow_engine.crawler.policy import (
     canonicalize_url,
     default_valid_until,
+    extract_skill_tags,
     fix_mojibake,
     infer_kind,
+    is_campus_relevant_job,
     normalize_tags,
     parse_datetime,
     sha256_hex,
@@ -82,10 +85,30 @@ def test_indonesian_adapters_parse_and_stream():
     assert parse_kalibrr_payload(kalibrr)[0].kind == "internship"
     assert parse_karirhub_payload(karirhub)[0].location == "Bandung"
     assert parse_karirhub_payload(karirhub)[0].source_url == "https://example.id/job"
+    assert parse_karirhub_payload(karirhub)[0].content
     assert parse_dealls_payload(dealls)[0].tags == ["Research"]
+    assert parse_dealls_payload(dealls)[0].content
     assert parse_dealls_payload(dealls)[0].work_mode == "hybrid"
     assert parse_dealls_payload(dealls)[0].kind == "internship"
+    dealls["data"]["docs"][0]["company"] = {"id": "62a703e9abcdef", "name": "Dealls Co"}
+    clean_content = parse_dealls_payload(dealls)[0].content
+    assert "Company: Dealls Co" in clean_content
+    assert "62a703e9" not in clean_content
     sources = {s.slug: s for s in DEFAULT_JOB_SOURCES}
+    for slug, expected in {
+        "kalibrr": "text=Data+Analyst",
+        "karirhub": "keyword=Data+Analyst",
+        "dealls": "search=Data+Analyst",
+        "remotive": "search=Data+Analyst",
+        "linkedin": "keywords=Data+Analyst",
+        "wellfound": "q=Data+Analyst",
+        "glints": "keyword=Data+Analyst",
+    }.items():
+        spec = SourceSpec(slug=slug, name=slug, base_url="https://example.test/list?keep=1")
+        url = build_source_search_url(spec, keyword="Data Analyst", kind="internship")
+        assert expected in url and "keep=1" in url
+        if slug == "wellfound":
+            assert "role_types=internship" in url
     bodies = {"kalibrr": kalibrr, "karirhub": karirhub, "dealls": dealls}
 
     def response(request):
@@ -106,13 +129,77 @@ def test_indonesian_adapters_parse_and_stream():
         client.close()
 
 
+def test_build_source_search_url_location_and_portal_paths():
+    sources = {
+        slug: SourceSpec(slug=slug, name=slug, base_url=f"https://{slug}.test/jobs")
+        for slug in ("linkedin", "jobstreet", "wellfound")
+    }
+    linkedin = build_source_search_url(sources["linkedin"])
+    assert "geoId=102478259" in linkedin and "location=Indonesia" in linkedin
+    asia = build_source_search_url(sources["linkedin"], location="asia")
+    assert "geoId=102393603" in asia and "location=Asia" in asia
+    remote = build_source_search_url(sources["linkedin"], location="remote")
+    assert "geoId=102478259" in remote and "f_WT=2" in remote
+    jobstreet = build_source_search_url(sources["jobstreet"], keyword="Software")
+    assert "/id/software-jobs?sortmode=ListedDate" in jobstreet and "q=" not in jobstreet
+    wellfound = build_source_search_url(sources["wellfound"])
+    assert "remote=true" in wellfound
+
+
 def test_source_group_resolution():
     slugs = {s.slug for s in DEFAULT_JOB_SOURCES}
     assert {"kalibrr", "karirhub", "dealls"} <= slugs
     assert {"remotive", "remoteok", "weworkremotely"} <= slugs
 
 
+def test_jsonld_jobposting_enriches_short_payload_content():
+    body = {
+        "data": [
+            {
+                "id": "k1",
+                "title": "Analyst",
+                "company_name": "Co",
+                "platform_link": "https://example.test/job",
+            }
+        ]
+    }
+
+    def handler(request):
+        if request.url.host == "api.test":
+            return httpx.Response(200, json=body)
+        description = "Detailed role description " * 6
+        return httpx.Response(
+            200,
+            text=(
+                '<script type="application/ld+json">'
+                f'{{"@type":"JobPosting","description":"{description}"}}</script>'
+            ),
+        )
+
+    source = SourceSpec(
+        slug="karirhub", name="Karirhub", adapter_type="json_api", base_url="https://api.test/jobs"
+    )
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        job = list(iter_jobs(source, client=client, campus_only=False))[0]
+    assert job.content.startswith("Detailed role description")
+    assert len(job.content) >= 80
+
+
 class TestPolicy:
+    def test_extract_skill_tags_boundaries_and_canonical_names(self):
+        tags = extract_skill_tags(
+            "Python Developer", "SQL, Next.js, UI/UX and Docker. Go to office."
+        )
+        assert {"Python", "SQL", "Next.js", "UI/UX", "Docker"} <= set(tags)
+        assert "Go" not in tags
+
+    def test_campus_relevance(self):
+        for title in ("Magang Data Analyst", "Junior Backend Engineer", "Management Trainee"):
+            assert is_campus_relevant_job(title)
+        for title in ("Resort Manager", "Supervisor General Affair", "Head of Finance"):
+            assert not is_campus_relevant_job(title)
+        assert not is_campus_relevant_job("Analyst", "Requires 5+ years experience")
+
     def test_mojibake_and_tag_normalization(self):
         broken = "caf\u00c3\u00a9 isn\u00e2\u0080\u0099t \u00c2 text"
         assert fix_mojibake(broken) == "caf\u00e9 isn\u2019t text"

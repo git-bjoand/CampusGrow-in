@@ -12,6 +12,7 @@ from campusgrow_engine.crawler.browser_agent import (
     PlaywrightBrowser,
     dedupe_serp_by_domain,
     detect_block,
+    extract_job_llm,
     investigate_url_with_agent,
     run_browser_agent,
     select_search_candidates_llm,
@@ -43,6 +44,59 @@ def test_unwrap_bing_redirect():
     token = "a1" + base64.urlsafe_b64encode(destination.encode()).decode().rstrip("=")
     redirect = f"https://www.bing.com/ck/a?u={quote(token)}&ntb=1"
     assert unwrap_search_redirect(redirect) == destination
+
+
+def test_extract_job_llm_joins_location_list():
+    payload = {
+        "is_job": True, "title": "Analyst", "company": "Example",
+        "location": ["Jakarta", "Indonesia"], "work_mode": "on-site", "tags": [],
+    }
+    valid, job, reason = extract_job_llm(
+        "Analyst role", source_url="https://example.org/jobs/123", llm_client=_LLM([payload])
+    )
+    assert valid, reason
+    assert job.location == "Jakarta, Indonesia"
+    assert job.work_mode == "onsite"
+
+
+def test_listing_prefers_detail_links_over_jobs_homepage(monkeypatch):
+    links = [
+        ObservedLink(index=1, text="Jobs", href="https://example.org/jobs/"),
+        ObservedLink(index=2, text="Analyst", href="https://example.org/jobs/view/123"),
+    ]
+    page = PageObservation(
+        url="https://example.org/jobs/", canonical_url="https://example.org/jobs/",
+        text="Listings", links=links,
+    )
+    browser = _Browser([page])
+    picked = []
+    monkeypatch.setattr(
+        "campusgrow_engine.crawler.browser_agent.select_search_candidates_llm",
+        lambda _q, _t, candidates, **_kw: picked.extend(x.href for x in candidates) or [],
+    )
+    run_browser_agent(
+        target="job", listing_url="https://example.org/jobs/", browser=browser,
+        dry_run=True, max_pages=1,
+    )
+    assert picked == ["https://example.org/jobs/view/123"]
+
+
+def test_closed_job_rejected_without_saving(monkeypatch):
+    page = PageObservation(
+        url="https://example.org/jobs/123", canonical_url="https://example.org/jobs/123",
+        text="Closed to offers", links=[],
+    )
+    browser = _Browser([page])
+    monkeypatch.setattr(
+        "campusgrow_engine.crawler.browser_agent.decide_next_browser_action_llm",
+        lambda *_args, **_kwargs: type("Action", (), {"action": "done", "reason": "done"})(),
+    )
+    outcome = investigate_url_with_agent(
+        page.url, target="job", browser=browser, dry_run=True, llm_client=_LLM([])
+    )
+    assert outcome.decision == "rejected_expired"
+    assert outcome.status == "rejected"
+    assert outcome.reason == "job listing is closed"
 
 
 class _Browser:
