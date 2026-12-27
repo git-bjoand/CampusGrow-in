@@ -124,13 +124,17 @@ def capture_login_cookies(
     cookies_dir: Path = DEFAULT_COOKIES_DIR,
     wait_fn: Callable[[], None] | None = None,
 ) -> dict[str, object]:
-    with PlaywrightBrowser(
-        headed=True, block_media=False, profile_dir=profile_dir
-    ) as browser:
+    with PlaywrightBrowser(headed=True, block_media=False, profile_dir=profile_dir) as browser:
         browser.open_url(login_url)
-        (wait_fn or (lambda: input(
-            "Login di jendela browser, lalu tekan Enter di terminal untuk menyimpan cookies..."
-        )))()
+        (
+            wait_fn
+            or (
+                lambda: input(
+                    "Login di jendela browser, lalu tekan Enter di terminal "
+                    "untuk menyimpan cookies..."
+                )
+            )
+        )()
         return save_cookies(slug, browser._context.cookies(), cookies_dir=cookies_dir)
 
 
@@ -299,6 +303,22 @@ class PlaywrightBrowser:
         ]
         poster = self._page.locator('meta[property="og:image"]').first
         poster = poster.get_attribute("content") if poster.count() else None
+        if not poster:
+            poster = self._page.locator('meta[name="twitter:image"]').first
+            poster = poster.get_attribute("content") if poster.count() else None
+        if not poster:
+            poster = self._page.locator("img").evaluate_all(
+                "els => els.filter(i => {"
+                " const r=i.getBoundingClientRect();"
+                " const s=(i.currentSrc||i.src||'').toLowerCase();"
+                " const a=(i.alt||'').toLowerCase();"
+                " const w=i.naturalWidth||i.width||r.width;"
+                " const h=i.naturalHeight||i.height||r.height;"
+                " return w>=240 && h>=150 && !s.startsWith('data:image')"
+                " && !/\\.svg(?:[?#]|$)|logo|icon|avatar/.test(s+' '+a);"
+                " }).sort((a,b)=>(b.naturalWidth||b.width)*(b.naturalHeight||b.height)-"
+                "(a.naturalWidth||a.width)*(a.naturalHeight||a.height))[0]?.currentSrc || null"
+            )
         return PageObservation(
             url=url or requested_url,
             canonical_url=canonicalize_url(url or requested_url),
@@ -592,6 +612,8 @@ def extract_job_llm(
     prompt = (
         "Extract job JSON: is_job,title,company,location,work_mode,kind,tags,"
         "application_url,posted_at,valid_until,summary. Do not invent facts. "
+        'Set "is_job": false if posting explicitly says "Closed to offers", '
+        '"No longer accepting applications", or "Lowongan sudah ditutup". '
         f"Source {source_url}. Text:\n{text[:25000]}"
     )
     try:
@@ -604,14 +626,20 @@ def extract_job_llm(
         )
         if not title or not company:
             return False, None, "missing title or company"
+        location = data.get("location")
+        if isinstance(location, list):
+            location = ", ".join(
+                item.strip() for item in location if isinstance(item, str) and item.strip()
+            )[:160] or None
         tags = normalize_tags(data.get("tags") or [])
         posted = parse_datetime(data.get("posted_at"))
         kind = infer_kind(title, tags, data.get("kind"))
-        mode = (
-            data.get("work_mode")
-            if data.get("work_mode") in {"onsite", "remote", "hybrid"}
-            else None
-        )
+        raw_mode = str(data.get("work_mode") or "").strip().lower()
+        mode = {
+            "onsite": "onsite", "on-site": "onsite", "di kantor": "onsite",
+            "remote": "remote", "wfh": "remote", "work from home": "remote",
+            "hybrid": "hybrid",
+        }.get(raw_mode)
         source = canonicalize_url(source_url)
         application = canonicalize_url(data.get("application_url") or source)
         job = JobCandidate(
@@ -621,7 +649,7 @@ def extract_job_llm(
             application_url=application,
             title=title,
             company=company,
-            location=data.get("location"),
+            location=location,
             work_mode=mode,
             tags=tags,
             content=text[:25000],
@@ -682,7 +710,7 @@ def investigate_url_with_agent(
                 url,
             )
             return out
-    visited, chunks, current = [], [], None
+    visited, chunks, observed_links, current = [], [], [], None
     for step in range(1, max_steps + 1):
         if current is None:
             current = browser.open_url(url)
@@ -710,6 +738,7 @@ def investigate_url_with_agent(
             )
             return outcome
         chunks.append(f"--- PAGE: {current.canonical_url} ---\n{current.text}")
+        observed_links.extend((link.href, link.text) for link in current.links)
         logger.info(
             "[agent:{}] STEP {}/{} url={} chars={}",
             target,
@@ -760,16 +789,41 @@ def investigate_url_with_agent(
             if current is None:
                 break
     text = "\n\n".join(chunks)
+    if target == "job" and any(
+        marker in text.casefold()
+        for marker in (
+            "closed to offers", "no longer accepting applications", "lowongan sudah ditutup",
+            "this job is no longer available",
+        )
+    ):
+        outcome = AgentSiteOutcome(
+            target=target, seed_url=url, visited_urls=visited,
+            steps_taken=min(step, max_steps), decision="rejected_expired",
+            status="rejected", reason="job listing is closed",
+        )
+        if on_outcome:
+            on_outcome(outcome)
+        return outcome
     gate = None
     job = None
     if target == "job":
-        valid, job, reason = extract_job_llm(text, source_url=canonical, llm_client=llm_client)
+        detail_url = next(
+            (visited_url for visited_url in reversed(visited) if re.search(
+                r"/jobs/view/|currentJobId=|/id/job/|/job/|/jobs/\d+", visited_url, re.I
+            )),
+            canonical,
+        )
+        valid, job, reason = extract_job_llm(text, source_url=detail_url, llm_client=llm_client)
         status, decision = (
             ("saved", "accepted") if valid else ("rejected", "rejected_not_opportunity")
         )
     else:
         extraction = extract_competition_llm(
-            text, source_url=canonical, discovered_keyword=discovered_keyword, llm_client=llm_client
+            text,
+            source_url=canonical,
+            discovered_keyword=discovered_keyword,
+            llm_client=llm_client,
+            observed_links=observed_links,
         )
         gate = evaluate_competition_gate(
             extraction,
@@ -888,11 +942,17 @@ def run_browser_agent(
                 summary.status = "failed"
                 summary.error = f"needs_reauth: {page.blocked_reason}"
                 if on_outcome:
-                    on_outcome(AgentSiteOutcome(
-                        target=target, seed_url=listing_url, visited_urls=[page.canonical_url],
-                        steps_taken=1, decision=page.blocked_reason, status="blocked",
-                        reason=page.blocked_reason,
-                    ))
+                    on_outcome(
+                        AgentSiteOutcome(
+                            target=target,
+                            seed_url=listing_url,
+                            visited_urls=[page.canonical_url],
+                            steps_taken=1,
+                            decision=page.blocked_reason,
+                            status="blocked",
+                            reason=page.blocked_reason,
+                        )
+                    )
                 return summary
             listing_canonical = canonicalize_url(listing_url)
             found: dict[str, ObservedLink] = {}
@@ -922,11 +982,25 @@ def run_browser_agent(
                 elif seen_store:
                     active_hashes = seen_store.active_seen_hashes(hashes, target_type=target)
             unseen = [
-                link
-                for link, key in zip(links, hashes, strict=True)
-                if key not in active_hashes
+                link for link, key in zip(links, hashes, strict=True) if key not in active_hashes
             ]
             summary.skipped_seen += len(links) - len(unseen)
+            unseen = [link.model_copy(update={"index": i}) for i, link in enumerate(unseen, 1)]
+            detail_pattern = re.compile(
+                r"/jobs/view/|currentJobId=|/id/job/|/job/|/jobs/\d+", re.I
+            )
+            detail_links = [link for link in unseen if detail_pattern.search(link.href)]
+            if detail_links:
+                unseen = detail_links + [
+                    link
+                    for link in unseen
+                    if link not in detail_links
+                    and not re.search(
+                        r"/(?:jobs/?|id/jobs|jobs/collections|jobs/search-results)(?:[?#]|$)",
+                        link.href,
+                        re.I,
+                    )
+                ]
             unseen = [link.model_copy(update={"index": i}) for i, link in enumerate(unseen, 1)]
             candidates = select_search_candidates_llm(
                 f"listing cards from {urlsplit(listing_url).netloc}",

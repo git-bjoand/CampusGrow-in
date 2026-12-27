@@ -1,12 +1,14 @@
 """Source dispatch and cron scheduler."""
 
 import time
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from campusgrow_engine.config import settings
+from campusgrow_engine.crawler.adapters import build_source_search_url
 from campusgrow_engine.crawler.browser_agent import run_browser_agent
 from campusgrow_engine.crawler.cookies import DEFAULT_COOKIES_DIR, cookies_path_for
 from campusgrow_engine.crawler.models import SourceSpec
@@ -99,10 +101,17 @@ def dispatch_source(
     cookies_dir: Path = DEFAULT_COOKIES_DIR,
     seen_cache_path: Path | None = None,
     keywords_override: list[str] | None = None,
+    keyword: str | None = None,
+    kind: Literal["job", "internship"] | None = None,
+    location: str | None = None,
+    limit: int | None = None,
+    save_local: bool = False,
+    on_item: Callable | None = None,
+    on_outcome: Callable | None = None,
 ) -> dict[str, Any]:
     cfg = source.config_json
     limit, pages, steps = (
-        int(cfg.get("limit", 10)),
+        int(limit if limit is not None else cfg.get("limit", 10)),
         int(cfg.get("max_pages", 2)),
         int(cfg.get("max_steps", 4)),
     )
@@ -123,9 +132,27 @@ def dispatch_source(
     now = datetime.now(UTC)
     try:
         if source.adapter_type in {"json_api", "rss"}:
-            results = [_summary(run_job_source(source, pool=pool, dry_run=dry_run, limit=limit))]
+            results = [
+                _summary(
+                    run_job_source(
+                        source,
+                        pool=pool,
+                        dry_run=dry_run,
+                        limit=limit,
+                        keyword=keyword or cfg.get("keyword"),
+                        kind=kind or cfg.get("kind"),
+                        on_item=on_item,
+                    )
+                )
+            ]
         elif source.adapter_type == "html_scraper":
-            results = [_summary(run_browser_agent(**kwargs, listing_url=source.base_url))]
+            search_url = build_source_search_url(
+                source, keyword=keyword or cfg.get("keyword"), kind=kind or cfg.get("kind"),
+                location=location,
+            )
+            results = [
+                _summary(run_browser_agent(**kwargs, listing_url=search_url, on_outcome=on_outcome))
+            ]
         elif source.adapter_type == "search_api":
             keywords = keywords_override or cfg.get("keywords")
             if not keywords:
@@ -153,6 +180,7 @@ def dispatch_source(
                         keyword=kw,
                         engine=cfg.get("engine", "bing"),
                         freshness=cfg.get("freshness", "any"),
+                        on_outcome=on_outcome,
                     )
                 )
                 for kw in keywords

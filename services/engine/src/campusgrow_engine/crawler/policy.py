@@ -34,6 +34,7 @@ def unwrap_search_redirect(url: str) -> str:
         destination = params["uddg"]
     return destination if destination and destination.startswith(("http://", "https://")) else url
 
+
 def google_drive_download_url(url: str) -> str | None:
     parts = urlsplit(url)
     if parts.scheme.lower() != "https" or parts.hostname != "drive.google.com":
@@ -123,6 +124,122 @@ def normalize_tags(tags: Iterable[str]) -> list[str]:
             seen.add(value.casefold())
             result.append(value)
     return result
+
+
+_SKILL_LEXICON = (
+    "Python",
+    "SQL",
+    "JavaScript",
+    "TypeScript",
+    "React",
+    "Next.js",
+    "Vue",
+    "Node.js",
+    "Go",
+    "Java",
+    "Kotlin",
+    "Flutter",
+    "PHP",
+    "Laravel",
+    "FastAPI",
+    "Django",
+    "Spring Boot",
+    "PostgreSQL",
+    "MySQL",
+    "MongoDB",
+    "Redis",
+    "Docker",
+    "Kubernetes",
+    "AWS",
+    "GCP",
+    "Azure",
+    "Git",
+    "Linux",
+    "REST API",
+    "GraphQL",
+    "CI/CD",
+    "Machine Learning",
+    "Deep Learning",
+    "Data Science",
+    "Data Analysis",
+    "PyTorch",
+    "TensorFlow",
+    "NLP",
+    "Computer Vision",
+    "Tableau",
+    "Power BI",
+    "Excel",
+    "Figma",
+    "UI/UX",
+    "Product Management",
+    "Digital Marketing",
+    "SEO",
+    "Copywriting",
+    "Accounting",
+    "Finance",
+    "AutoCAD",
+    "MATLAB",
+    "C++",
+    "Rust",
+    "QA",
+    "Cybersecurity",
+    "Scrum",
+    "C#",
+    "Ruby",
+    "Swift",
+    "HTML",
+    "CSS",
+    "Jira",
+    "Salesforce",
+    "Google Analytics",
+)
+_SKILL_PATTERNS = {}
+for _skill in _SKILL_LEXICON:
+    if _skill != "Go":
+        _pattern = re.escape(_skill).replace(r"\ ", r"\s+")
+        _SKILL_PATTERNS[_skill] = re.compile(rf"(?<![\w]){_pattern}(?![\w])", re.IGNORECASE)
+
+
+def extract_skill_tags(
+    title: str, content: str, existing_tags: list[str] | None = None
+) -> list[str]:
+    """Return normalized existing tags plus canonical skill mentions, capped at 20."""
+    text = f"{title} {content}"
+    found = list(normalize_tags(existing_tags or []))
+    for skill, pattern in _SKILL_PATTERNS.items():
+        if pattern.search(text):
+            found.append(skill)
+    if re.search(r"\b(?:golang|go\s+(?:developer|programming|language|backend))\b", text, re.I):
+        found.append("Go")
+    return normalize_tags(found)[:20]
+
+
+_CAMPUS_TITLE = re.compile(
+    r"\b(?:intern|magang|fresh\s+graduate|entry[- ]level|junior|trainee|"
+    r"management\s+trainee|mt\s|apprentice|graduate\s+program)\b",
+    re.I,
+)
+_SENIOR_TITLE = re.compile(
+    r"\b(?:vp|vice\s+president|director|chief|ceo|cto|cfo|coo|head\s+of|"
+    r"general\s+manager|resort\s+manager|hotel\s+manager|branch\s+manager|"
+    r"area\s+manager|senior\s+manager|principal|lead|supervisor|spv|manager)\b",
+    re.I,
+)
+_EXPERIENCE_5_PLUS = re.compile(
+    r"\bmin(?:imal|\.)?\s*[5-9]\s*(?:tahun|years|thn)\b|"
+    r"\b[5-9]\+?\s*(?:tahun|years)\s*(?:pengalaman|experience)\b",
+    re.I,
+)
+
+
+def is_campus_relevant_job(
+    title: str, content: str = "", *, kind: str = "job", experience_hint: str | None = None
+) -> bool:
+    if kind == "internship" or _CAMPUS_TITLE.search(title):
+        return True
+    if _SENIOR_TITLE.search(title):
+        return False
+    return not _EXPERIENCE_5_PLUS.search(f"{experience_hint or ''} {content}")
 
 
 _INTERN_PATTERN = re.compile(r"\b(internships?|intern|magaang|magang)\b", re.IGNORECASE)

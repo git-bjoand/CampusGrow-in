@@ -134,6 +134,16 @@ DEFAULT_PLAYWRIGHT_SOURCES: tuple[SourceSpec, ...] = (
         config_json={"requires_cookies": True, "limit": 10, "max_pages": 2, "max_steps": 3},
     ),
     SourceSpec(
+        slug="wellfound",
+        name="Wellfound",
+        target_type="job",
+        adapter_type="html_scraper",
+        base_url="https://wellfound.com/jobs",
+        is_enabled=False,
+        run_mode="one_shot",
+        config_json={"requires_cookies": True, "limit": 10, "max_pages": 2, "max_steps": 3},
+    ),
+    SourceSpec(
         slug="bing-competitions",
         name="Bing Competitions",
         target_type="competition",

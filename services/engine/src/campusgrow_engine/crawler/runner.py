@@ -1,13 +1,14 @@
 """Runner for executing crawl jobs."""
 
 from collections.abc import Callable
+from typing import Literal
 
 import httpx
 from loguru import logger
 
 from campusgrow_engine.crawler.adapters import iter_jobs
 from campusgrow_engine.crawler.models import CrawlSummary, JobCandidate, SourceSpec
-from campusgrow_engine.crawler.policy import canonicalize_url, sha256_hex
+from campusgrow_engine.crawler.policy import canonicalize_url, is_campus_relevant_job, sha256_hex
 from campusgrow_engine.crawler.repository import (
     is_url_seen,
     record_seen_url,
@@ -26,6 +27,8 @@ def run_job_source(
     client: httpx.Client | None = None,
     collected: list[JobCandidate] | None = None,
     on_item: Callable[[JobCandidate], None] | None = None,
+    keyword: str | None = None,
+    kind: Literal["job", "internship"] | None = None,
 ) -> CrawlSummary:
     if not dry_run and source.id is not None and pool is not None:
         with pool.connection() as lock_conn:
@@ -36,21 +39,42 @@ def run_job_source(
                 return CrawlSummary(source_slug=source.slug, status="locked")
             try:
                 return _run_job_source(
-                    source, pool=pool, dry_run=dry_run, limit=limit, client=client,
-                    collected=collected, on_item=on_item,
+                    source,
+                    pool=pool,
+                    dry_run=dry_run,
+                    limit=limit,
+                    client=client,
+                    collected=collected,
+                    on_item=on_item,
+                    keyword=keyword,
+                    kind=kind,
                 )
             finally:
                 lock_conn.execute("SELECT pg_advisory_unlock(%s)", (source.id,))
     return _run_job_source(
-        source, pool=pool, dry_run=dry_run, limit=limit, client=client,
-        collected=collected, on_item=on_item,
+        source,
+        pool=pool,
+        dry_run=dry_run,
+        limit=limit,
+        client=client,
+        collected=collected,
+        on_item=on_item,
+        keyword=keyword,
+        kind=kind,
     )
 
 
 def _run_job_source(
-    source: SourceSpec, *, pool=None, dry_run: bool = False, limit: int = 50,
-    client: httpx.Client | None = None, collected: list[JobCandidate] | None = None,
+    source: SourceSpec,
+    *,
+    pool=None,
+    dry_run: bool = False,
+    limit: int = 50,
+    client: httpx.Client | None = None,
+    collected: list[JobCandidate] | None = None,
     on_item: Callable[[JobCandidate], None] | None = None,
+    keyword: str | None = None,
+    kind: Literal["job", "internship"] | None = None,
 ) -> CrawlSummary:
     """Run a crawl job for a single source.
 
@@ -63,7 +87,19 @@ def _run_job_source(
         f"mode={source.run_mode} limit={limit}"
     )
     try:
-        jobs = list(iter_jobs(source, client=client, limit=limit))
+        jobs = list(
+            iter_jobs(
+                source,
+                client=client,
+                limit=limit,
+                campus_only=False,
+                keyword=keyword,
+                kind=kind,
+            )
+        )
+        jobs = [
+            job for job in jobs if is_campus_relevant_job(job.title, job.content, kind=job.kind)
+        ][:limit]
     except Exception as e:
         logger.error(f"[{source.slug}] Fetch failed ({type(e).__name__})")
         summary.status = "failed"
@@ -208,7 +244,11 @@ def run_job_sources(
 ) -> list[CrawlSummary]:
     return [
         run_job_source(
-            source, pool=pool, dry_run=dry_run, limit=limit, client=client,
+            source,
+            pool=pool,
+            dry_run=dry_run,
+            limit=limit,
+            client=client,
             on_item=on_item,
         )
         for source in sources

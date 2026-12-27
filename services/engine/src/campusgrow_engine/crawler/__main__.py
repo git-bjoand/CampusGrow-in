@@ -83,6 +83,8 @@ def main() -> int:
         help="Source slug, 'id' for Indonesian sources, 'global' for global sources, or 'all'",
     )
     run_parser.add_argument("--limit", type=int, default=50, help="Max items to fetch per source")
+    run_parser.add_argument("--keyword")
+    run_parser.add_argument("--kind", choices=("job", "internship"))
     run_parser.add_argument("--dry-run", action="store_true", help="Fetch without writing to DB")
     run_parser.add_argument(
         "--seed-sources", action="store_true", help="Seed default sources to DB before running"
@@ -159,6 +161,15 @@ def main() -> int:
     source_run.add_argument("--headed", action="store_true")
     source_run.add_argument("--force-refresh", action="store_true")
     source_run.add_argument("--profile-dir", type=Path, default=Path("data/browser_profile"))
+    source_run.add_argument("--keyword")
+    source_run.add_argument("--kind", choices=("job", "internship"))
+    source_run.add_argument(
+        "--location",
+        help="optional region/location override: indonesia, asia, remote, or city name",
+    )
+    source_run.add_argument("--limit", type=int)
+    source_run.add_argument("--save-local", action="store_true")
+    source_run.add_argument("--out", type=Path)
 
     scheduler_parser = subparsers.add_parser("scheduler", help="Run scheduled crawler ticks")
     scheduler_parser.add_argument("--once", action="store_true")
@@ -195,42 +206,87 @@ def main() -> int:
                 )
             )
             return 0
-        pool = open_pool()
+        pool = None
+        if args.sources_action == "run" and args.dry_run:
+            source = next((item for item in ALL_DEFAULT_SOURCES if item.slug == args.slug), None)
+            if source is None:
+                print(f"Unknown source: {args.slug}", file=sys.stderr)
+                return 1
+        else:
+            pool = open_pool()
         try:
-            with transaction(pool) as conn:
-                if args.sources_action == "list":
-                    sources = (
-                        upsert_default_sources(conn)
-                        if args.seed
-                        else list_sources(conn, enabled_only=args.enabled_only, mode=args.mode)
-                    )
-                    result = [s.model_dump(mode="json") for s in sources]
-                elif args.sources_action in {"enable", "disable"}:
-                    result = {
-                        "slug": args.slug,
-                        "updated": set_source_enabled(
-                            conn, args.slug, args.sources_action == "enable"
-                        ),
-                    }
-                else:
-                    source = get_source_by_slug(conn, args.slug)
-                    if source is None:
-                        print(f"Unknown source: {args.slug}", file=sys.stderr)
-                        return 1
-                    result = None
+            if pool is not None:
+                with transaction(pool) as conn:
+                    if args.sources_action == "list":
+                        sources = (
+                            upsert_default_sources(conn)
+                            if args.seed
+                            else list_sources(conn, enabled_only=args.enabled_only, mode=args.mode)
+                        )
+                        result = [s.model_dump(mode="json") for s in sources]
+                    elif args.sources_action in {"enable", "disable"}:
+                        result = {
+                            "slug": args.slug,
+                            "updated": set_source_enabled(
+                                conn, args.slug, args.sources_action == "enable"
+                            ),
+                        }
+                    else:
+                        source = get_source_by_slug(conn, args.slug)
+                        if source is None:
+                            print(f"Unknown source: {args.slug}", file=sys.stderr)
+                            return 1
+                        result = None
+            else:
+                result = None
             if args.sources_action == "run":
-                result = dispatch_source(
-                    source,
-                    pool=pool,
-                    dry_run=args.dry_run,
-                    headed=args.headed,
-                    force_refresh=args.force_refresh,
-                    profile_dir=args.profile_dir,
-                )
+                log_path = configure_logging("logs/crawler.log")
+                output_path = args.out
+                if (args.save_local or output_path) and output_path is None:
+                    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                    output_path = Path("data/crawler") / f"source_{source.slug}_{stamp}.jsonl"
+                if output_path and output_path.suffix.lower() != ".jsonl":
+                    parser.error("Source --out must end in .jsonl")
+                stream_file = None
+                try:
+                    if output_path:
+                        output_path.parent.mkdir(parents=True, exist_ok=True)
+                        stream_file = output_path.open("w", encoding="utf-8")
+
+                    def save_record(record) -> None:
+                        if stream_file:
+                            stream_file.write(
+                                json.dumps(record.model_dump(mode="json"), ensure_ascii=False)
+                                + "\n"
+                            )
+                            stream_file.flush()
+
+                    result = dispatch_source(
+                        source,
+                        pool=pool,
+                        dry_run=args.dry_run,
+                        headed=args.headed,
+                        force_refresh=args.force_refresh,
+                        profile_dir=args.profile_dir,
+                        keyword=args.keyword,
+                        kind=args.kind,
+                        location=args.location,
+                        limit=args.limit,
+                        save_local=args.save_local,
+                        on_item=save_record if output_path else None,
+                        on_outcome=save_record if output_path else None,
+                    )
+                finally:
+                    if stream_file:
+                        stream_file.close()
+                if output_path:
+                    print(f"Output file: {output_path}")
+                print(f"Log file: {log_path}")
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         finally:
-            pool.close()
+            if pool is not None:
+                pool.close()
 
     if args.command == "scheduler":
         configure_logging(args.log_file)
@@ -410,6 +466,8 @@ def main() -> int:
                     client=client,
                     collected=None,
                     on_item=save_item if output_path is not None else None,
+                    keyword=args.keyword,
+                    kind=args.kind,
                 )
                 summaries.append(summary)
 

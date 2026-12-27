@@ -1,9 +1,13 @@
 """Adapters for fetching and parsing job data from external sources."""
 
+import json
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from html.parser import HTMLParser
+from typing import Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
@@ -11,8 +15,10 @@ from campusgrow_engine.crawler.models import JobCandidate, SourceSpec
 from campusgrow_engine.crawler.policy import (
     canonicalize_url,
     default_valid_until,
+    extract_skill_tags,
     fix_mojibake,
     infer_kind,
+    is_campus_relevant_job,
     normalize_tags,
     parse_datetime,
     strip_html,
@@ -35,6 +41,151 @@ def _valid_application_url(url: str, fallback: str) -> str:
     return canonicalize_url(url) if url.lower().startswith(("http://", "https://")) else fallback
 
 
+def build_source_search_url(
+    source: SourceSpec,
+    *,
+    keyword: str | None = None,
+    kind: Literal["job", "internship"] | None = None,
+    location: str | None = None,
+) -> str:
+    params = parse_qsl(urlsplit(source.base_url).query, keep_blank_values=True)
+    slug = source.slug
+    updates = {
+        "kalibrr": ("text", "intern"),
+        "karirhub": ("keyword", "magang"),
+    }
+    if slug in updates:
+        key, internship_value = updates[slug]
+        value = keyword or (internship_value if kind == "internship" else None)
+        if value is not None:
+            params = [(k, v) for k, v in params if k != key] + [(key, value)]
+    elif slug == "dealls":
+        if keyword is not None:
+            params = [(k, v) for k, v in params if k != "search"] + [("search", keyword)]
+        if kind == "internship":
+            params = [(k, v) for k, v in params if k != "employmentTypes"]
+            params.append(("employmentTypes", "internship"))
+    elif slug in {"remotive", "kitalulus"} and keyword is not None:
+        key = "search"
+        params = [(k, v) for k, v in params if k != key] + [(key, keyword)]
+    elif slug == "linkedin":
+        params = [(k, v) for k, v in params if k not in {"geoId", "location", "f_WT"}]
+        region = (location or "indonesia").lower()
+        if region == "asia":
+            params.extend((("geoId", "102393603"), ("location", "Asia")))
+        elif region in {"indonesia", "remote"}:
+            params.extend((("geoId", "102478259"), ("location", "Indonesia")))
+            if region == "remote":
+                params.append(("f_WT", "2"))
+        elif location:
+            params.append(("location", location))
+        if keyword is not None:
+            params = [(k, v) for k, v in params if k != "keywords"] + [("keywords", keyword)]
+        if kind == "internship":
+            params = [(k, v) for k, v in params if k != "f_E"] + [("f_E", "1")]
+    elif slug == "wellfound":
+        if (location or "remote").lower() in {"remote", "asia"}:
+            params = [(k, v) for k, v in params if k != "remote"] + [("remote", "true")]
+        if keyword is not None:
+            params = [(k, v) for k, v in params if k != "q"] + [("q", keyword)]
+        if kind == "internship":
+            params = [(k, v) for k, v in params if k != "role_types"]
+            params.append(("role_types", "internship"))
+    elif slug == "jobstreet":
+        parts = urlsplit(source.base_url)
+        path = parts.path.rstrip("/")
+        if keyword is not None:
+            path = f"/id/{re.sub(r'[^a-z0-9]+', '-', keyword.lower()).strip('-')}-jobs"
+        if location and location.lower() != "indonesia":
+            loc_slug = re.sub(r"[^a-z0-9]+", "-", location.lower()).strip("-")
+            path += f"/in-{loc_slug}"
+        params = [(k, v) for k, v in params if k not in {"q", "sortmode"}]
+        params.append(("sortmode", "ListedDate"))
+        return urlunsplit((parts.scheme, parts.netloc, path, urlencode(params), parts.fragment))
+    elif slug == "glints":
+        if keyword is not None:
+            params = [(k, v) for k, v in params if k != "keyword"] + [("keyword", keyword)]
+        if kind == "internship":
+            params = [(k, v) for k, v in params if k != "jobTypes"]
+            params.append(("jobTypes", "INTERNSHIP"))
+    parts = urlsplit(source.base_url)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(params), parts.fragment))
+
+
+def _enrich_job_content(
+    source_url: str, fallback_summary: str, client: httpx.Client | None = None
+) -> str:
+    if client is None:
+        return fallback_summary.strip()
+    try:
+        response = client.get(source_url, timeout=5.0)
+        response.raise_for_status()
+
+        class JsonLdParser(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.in_jsonld = False
+                self.parts: list[str] = []
+                self.documents: list[str] = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag == "script" and dict(attrs).get("type", "").lower() == "application/ld+json":
+                    self.in_jsonld = True
+                    self.parts = []
+
+            def handle_data(self, data):
+                if self.in_jsonld:
+                    self.parts.append(data)
+
+            def handle_endtag(self, tag):
+                if tag == "script" and self.in_jsonld:
+                    self.documents.append("".join(self.parts))
+                    self.in_jsonld = False
+
+        parser = JsonLdParser()
+        parser.feed(response.text)
+
+        def descriptions(value):
+            if isinstance(value, dict):
+                if value.get("@type") == "JobPosting" and value.get("description"):
+                    yield str(value["description"])
+                for child in value.values():
+                    yield from descriptions(child)
+            elif isinstance(value, list):
+                for child in value:
+                    yield from descriptions(child)
+
+        for document in parser.documents:
+            try:
+                for description in descriptions(json.loads(document)):
+                    cleaned = _clean_content(description)
+                    if cleaned:
+                        return cleaned
+            except (ValueError, TypeError):
+                continue
+    except Exception:
+        pass
+    return fallback_summary.strip()
+
+
+def _field_text(label: str, value) -> str:
+    if value is None or value == "":
+        return ""
+    if isinstance(value, dict):
+        value = ", ".join(f"{key}: {val}" for key, val in value.items() if val not in (None, ""))
+    elif isinstance(value, list):
+        value = ", ".join(
+            str(entry.get("name", entry) if isinstance(entry, dict) else entry)
+            for entry in value
+            if entry not in (None, "")
+        )
+    return f"{label}: {_clean_content(str(value))}"
+
+
+def _rich_content(item: dict, fields: tuple[tuple[str, str], ...]) -> str:
+    return "\n\n".join(line for label, key in fields if (line := _field_text(label, item.get(key))))
+
+
 def parse_remotive_payload(payload: dict, limit: int = 50) -> list[JobCandidate]:
     """Parse Remotive API response into JobCandidate list."""
     jobs_data = payload.get("jobs", [])
@@ -48,7 +199,12 @@ def parse_remotive_payload(payload: dict, limit: int = 50) -> list[JobCandidate]
         tags = item.get("tags", []) or []
         if isinstance(tags, str):
             tags = [t.strip() for t in tags.split(",") if t.strip()]
-        tags = normalize_tags(tags)
+        tags = extract_skill_tags(title, description, tags)
+        description = (
+            description
+            or f"{title} at {company}. "
+            f"Location: {item.get('candidate_required_location') or 'Remote'}."
+        )
         url = item.get("url") or ""
         app_url = item.get("url") or url
         if not url:
@@ -93,7 +249,7 @@ def parse_remoteok_payload(payload: list, limit: int = 50) -> list[JobCandidate]
         tags = item.get("tags", []) or []
         if isinstance(tags, str):
             tags = [t.strip() for t in tags.split(",") if t.strip()]
-        tags = normalize_tags(tags)
+        tags = extract_skill_tags(title, description, tags)
         url = item.get("url") or item.get("apply_url") or ""
         if not url:
             continue
@@ -139,7 +295,11 @@ def parse_weworkremotely_rss(xml_text: str, limit: int = 50) -> list[JobCandidat
         title_raw = item.findtext("title", "") or ""
         link = item.findtext("link", "") or ""
         description = _clean_content(item.findtext("description", "") or "")
-        tags = normalize_tags(category.text or "" for category in item.findall("category"))
+        tags = extract_skill_tags(
+            title_raw,
+            description,
+            normalize_tags(category.text or "" for category in item.findall("category")),
+        )
         pub_date = parse_datetime(item.findtext("pubDate"))
         company_elem = item.find("{http://weworkremotely.com}company")
         company = company_elem.text if company_elem is not None and company_elem.text else ""
@@ -151,6 +311,7 @@ def parse_weworkremotely_rss(xml_text: str, limit: int = 50) -> list[JobCandidat
                 title = parts[1].strip()
         if not link:
             continue
+        description = description or f"{title_raw} at {company or 'Unknown'}. Work mode: remote."
         candidate = JobCandidate(
             external_id=None,
             platform_origin="weworkremotely",
@@ -207,8 +368,16 @@ def parse_kalibrr_payload(
             or item.get("location")
             or "Indonesia"
         )
-        tags = normalize_tags(
-            [*(item.get("skills") or []), item.get("function") or "", item.get("industry") or ""]
+        tags = extract_skill_tags(
+            title,
+            "",
+            normalize_tags(
+                [
+                    *(item.get("skills") or []),
+                    item.get("function") or "",
+                    item.get("industry") or "",
+                ]
+            ),
         )
         posted = parse_datetime(item.get("activation_date"))
         deadline = parse_datetime(item.get("application_end_date"))
@@ -221,15 +390,34 @@ def parse_kalibrr_payload(
             if item.get("is_hybrid")
             else "onsite"
         )
-        content = "\n\n".join(
-            filter(
-                None,
-                [
-                    _clean_content(item.get("description") or ""),
-                    _clean_content(item.get("qualifications") or ""),
-                ],
-            )
+        content = _rich_content(
+            item,
+            (
+                ("Description", "description"),
+                ("Qualifications", "qualifications"),
+                ("Responsibilities", "responsibilities"),
+                ("Education", "education"),
+                ("Experience", "experience"),
+                ("Skills", "skills"),
+                ("Salary", "salary_range"),
+                ("Function", "function"),
+                ("Industry", "industry"),
+            ),
         )
+        content = (
+            "\n\n".join(
+                _clean_content(str(item.get(key) or ""))
+                for key in ("description", "qualifications")
+                if _clean_content(str(item.get(key) or ""))
+            )
+            or content
+        )
+        content = (
+            content
+            or f"{title} di {company_obj.get('name') or item.get('company_name') or 'Unknown'} "
+            f"({location}). Skills: {', '.join(item.get('skills') or [])}."
+        )
+        tags = extract_skill_tags(title, content, tags)
         deadline = parse_datetime(item.get("deadline") or item.get("expires_at"))
         if deadline is None or deadline <= datetime.now(UTC):
             deadline = default_valid_until(posted)
@@ -256,6 +444,12 @@ def parse_kalibrr_payload(
 
 
 def parse_karirhub_payload(payload: dict, *, limit: int = 50) -> list[JobCandidate]:
+    return _parse_karirhub_payload(payload, limit=limit)
+
+
+def _parse_karirhub_payload(
+    payload: dict, *, limit: int = 50, client: httpx.Client | None = None
+) -> list[JobCandidate]:
     items = _items(payload, "data")
     jobs = []
     for item in items[:limit]:
@@ -279,12 +473,42 @@ def parse_karirhub_payload(payload: dict, *, limit: int = 50) -> list[JobCandida
         deadline = parse_datetime(item.get("deadline") or item.get("expires_at"))
         if deadline is None or deadline <= datetime.now(UTC):
             deadline = default_valid_until(posted)
-        content = "\n\n".join(
-            filter(
-                None,
-                [_clean_content(str(item.get(k) or "")) for k in ("description", "requirements")],
-            )
+        content = _rich_content(
+            item,
+            (
+                ("Description", "description"),
+                ("Requirements", "requirements"),
+                ("Responsibilities", "responsibilities"),
+                ("Education", "education"),
+                ("Experience", "experience"),
+                ("Skills", "skills"),
+                ("Salary", "salary"),
+                ("Department", "department"),
+                ("Job type", "job_type_name"),
+                ("Job function", "job_function_name"),
+                ("Industry", "industry_name"),
+                ("Company", "company_name"),
+            ),
         )
+        company = item.get("company_name") or item.get("employer_name") or "Unknown"
+        location = item.get("city_name") or item.get("location") or "Indonesia"
+        salary = "-".join(
+            str(item.get(key))
+            for key in ("min_salary_amount", "max_salary_amount")
+            if item.get(key) is not None
+        )
+        fallback = (
+            f"{title} di {company} ({location}). Mode: onsite. "
+            f"Tipe: {item.get('job_type_name') or 'Tidak disebutkan'}. "
+            f"Fungsi: {item.get('job_function_name') or 'Tidak disebutkan'}. "
+            f"Industri: {item.get('industry_name') or 'Tidak disebutkan'}. "
+            "Pendidikan: "
+            f"{item.get('education_name') or item.get('education_id') or 'Tidak disebutkan'}. "
+            f"Gaji {item.get('min_salary_currency') or 'IDR'}: {salary or 'Tidak disebutkan'}. "
+            f"Kualifikasi/Tag: {', '.join(item.get('skills') or []) or 'Tidak disebutkan'}."
+        )
+        content = content or fallback
+        content = _enrich_job_content(url, content, client) if len(content) < 80 else content
         jobs.append(
             JobCandidate(
                 external_id=str(ident) if ident else None,
@@ -296,7 +520,7 @@ def parse_karirhub_payload(payload: dict, *, limit: int = 50) -> list[JobCandida
                 company=item.get("company_name") or item.get("employer_name") or "Unknown",
                 location=item.get("city_name") or item.get("location") or "Indonesia",
                 work_mode="onsite",
-                tags=tags,
+                tags=extract_skill_tags(title, content, tags),
                 content=content,
                 posted_at=posted,
                 valid_until=deadline,
@@ -306,6 +530,12 @@ def parse_karirhub_payload(payload: dict, *, limit: int = 50) -> list[JobCandida
 
 
 def parse_dealls_payload(payload: dict, *, limit: int = 50) -> list[JobCandidate]:
+    return _parse_dealls_payload(payload, limit=limit)
+
+
+def _parse_dealls_payload(
+    payload: dict, *, limit: int = 50, client: httpx.Client | None = None
+) -> list[JobCandidate]:
     jobs = []
     for item in _items(payload, "docs")[:limit]:
         slug = item.get("slug")
@@ -316,19 +546,58 @@ def parse_dealls_payload(payload: dict, *, limit: int = 50) -> list[JobCandidate
         role = item.get("role") or item.get("title") or ""
         employment = item.get("employmentTypes") or []
         skills = item.get("skills") or []
-        tags = normalize_tags(
-            [s.get("name", "") if isinstance(s, dict) else str(s) for s in skills]
+        tags = extract_skill_tags(
+            role,
+            "",
+            normalize_tags([s.get("name", "") if isinstance(s, dict) else str(s) for s in skills]),
         )
         workplace = str(item.get("workplaceType") or "").casefold()
         mode = (
             "remote" if "remote" in workplace else "hybrid" if "hybrid" in workplace else "onsite"
         )
-        content = "\n\n".join(
-            filter(
-                None,
-                [_clean_content(str(item.get(k) or "")) for k in ("description", "requirements")],
-            )
+        content = _rich_content(
+            item,
+            (
+                ("Description", "description"),
+                ("Requirements", "requirements"),
+                ("Responsibilities", "responsibilities"),
+                ("Education", "education"),
+                ("Experience", "experience"),
+                ("Skills", "skills"),
+                ("Salary", "salaryRange"),
+                ("Department", "department"),
+                ("Job type", "employmentTypes"),
+                ("Job function", "jobRoleCategorySlug"),
+                ("Company sector", "company_sector"),
+            ),
         )
+        if company.get("name"):
+            content = "\n\n".join(
+                filter(None, (content, f"Company: {_clean_content(company['name'])}"))
+            )
+        if not content:
+            pref = item.get("candidatePreference") or {}
+            company_name = company.get("name") or item.get("companyName") or "Unknown"
+            salary = item.get("salaryRange")
+            city = (
+                (item.get("city") or {}).get("name", "Indonesia")
+                if isinstance(item.get("city"), dict)
+                else item.get("location") or "Indonesia"
+            )
+            fallback = (
+                f"{role} di {company_name} ({city}). "
+                f"Mode: {item.get('workplaceType') or 'Tidak disebutkan'}. "
+            )
+            if salary:
+                fallback += f"Gaji: {salary}. "
+            fallback += (
+                f"Pendidikan: {pref.get('lastEducations', 'Tidak disebutkan')}; "
+                f"jurusan: {pref.get('major') or 'Tidak disebutkan'}; "
+                f"pengalaman/status: {', '.join(employment) or 'Tidak disebutkan'}. "
+                "Kualifikasi/Tag: " + ", ".join(tags or ["Tidak disebutkan"])
+            )
+            content = fallback
+        content = _enrich_job_content(url, content, client) if len(content) < 80 else content
         posted = parse_datetime(item.get("publishedAt") or item.get("createdAt"))
         apply_url = _valid_application_url(item.get("externalPlatformApplyUrl") or "", url)
         jobs.append(
@@ -344,7 +613,7 @@ def parse_dealls_payload(payload: dict, *, limit: int = 50) -> list[JobCandidate
                 if isinstance(item.get("city"), dict)
                 else item.get("location") or "Indonesia",
                 work_mode=mode,
-                tags=tags,
+                tags=extract_skill_tags(role, content, tags),
                 content=content,
                 posted_at=posted,
                 valid_until=default_valid_until(posted),
@@ -359,6 +628,9 @@ def iter_jobs(
     client: httpx.Client | None = None,
     limit: int = 50,
     timeout: float | None = None,
+    campus_only: bool = True,
+    keyword: str | None = None,
+    kind: Literal["job", "internship"] | None = None,
 ) -> Iterator[JobCandidate]:
     """Fetch and parse jobs from a source.
 
@@ -370,33 +642,61 @@ def iter_jobs(
         client = httpx.Client(timeout=timeout or 15.0, headers=headers, follow_redirects=True)
     try:
         if source.adapter_type == "json_api":
-            response = client.get(source.base_url)
+            response = client.get(build_source_search_url(source, keyword=keyword, kind=kind))
             response.raise_for_status()
             payload = response.json()
             if source.slug == "remotive":
-                yield from parse_remotive_payload(payload, limit=limit)
+                jobs = parse_remotive_payload(payload, limit=limit * 3)
             elif source.slug == "remoteok":
                 if isinstance(payload, list):
-                    yield from parse_remoteok_payload(payload, limit=limit)
+                    jobs = parse_remoteok_payload(payload, limit=limit * 3)
+                else:
+                    jobs = []
             elif source.slug == "kalibrr":
-                yield from parse_kalibrr_payload(payload, limit=limit)
+                jobs = parse_kalibrr_payload(payload, limit=limit * 3)
             elif source.slug == "karirhub":
-                yield from parse_karirhub_payload(payload, limit=limit)
+                jobs = _parse_karirhub_payload(payload, limit=limit * 3, client=client)
             elif source.slug == "dealls":
-                yield from parse_dealls_payload(payload, limit=limit)
+                jobs = _parse_dealls_payload(payload, limit=limit * 3, client=client)
             else:
                 return
+            yield from _filter_jobs(jobs, limit, campus_only, keyword, kind)
         elif source.adapter_type == "rss":
-            response = client.get(source.base_url)
+            response = client.get(build_source_search_url(source, keyword=keyword, kind=kind))
             response.raise_for_status()
             xml_text = response.text
             if source.slug == "weworkremotely":
-                yield from parse_weworkremotely_rss(xml_text, limit=limit)
+                yield from _filter_jobs(
+                    parse_weworkremotely_rss(xml_text, limit=limit * 3),
+                    limit,
+                    campus_only,
+                    keyword,
+                    kind,
+                )
         else:
             return
     finally:
         if own_client:
             client.close()
+
+
+def _filter_jobs(
+    jobs: list[JobCandidate], limit: int, campus_only: bool, keyword=None, kind=None
+):
+    delivered = 0
+    for job in jobs:
+        if campus_only and not is_campus_relevant_job(job.title, job.content, kind=job.kind):
+            continue
+        if kind is not None and job.kind != kind:
+            continue
+        if keyword and keyword.casefold() not in " ".join(
+            (job.title, job.company, job.content, *job.tags)
+        ).casefold():
+            continue
+        yield job
+        delivered += 1
+        if delivered >= limit:
+            break
 
 
 def fetch_jobs(
@@ -405,5 +705,9 @@ def fetch_jobs(
     client: httpx.Client | None = None,
     limit: int = 50,
     timeout: float | None = None,
+    keyword: str | None = None,
+    kind: Literal["job", "internship"] | None = None,
 ) -> list[JobCandidate]:
-    return list(iter_jobs(source, client=client, limit=limit, timeout=timeout))
+    return list(
+        iter_jobs(source, client=client, limit=limit, timeout=timeout, keyword=keyword, kind=kind)
+    )
