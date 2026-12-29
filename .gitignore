@@ -11,6 +11,10 @@ out/
 .env
 .env.local
 
+# Playwright local session cookies (JANGAN commit)
+.playwright-cookies/
+*.storage_state.json
+
 .DS_Store
 Thumbs.db
 

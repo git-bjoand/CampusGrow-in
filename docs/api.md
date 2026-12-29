@@ -1,5 +1,7 @@
 # API Internal CampusGrow-in
 
+> Untuk kontrak serah-terima backend lengkap (termasuk integrasi `services/engine`, status cookie `playwright`, registrasi stakeholder, dan mapping perbedaan field frontend), lihat [`docs/backend-contract.md`](backend-contract.md).
+
 API ini melayani `apps/web` dan worker internal. MVP memakai master data akademik seed dummy, bukan API SIAKAD eksternal. `/chat` mendukung guest terbatas dan role login. UI memakai lima route kanonis; klik kartu membuka detail sesuai izin.
 
 ## Konvensi
