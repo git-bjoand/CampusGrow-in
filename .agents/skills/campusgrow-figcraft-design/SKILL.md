@@ -31,7 +31,7 @@ Sebelum mendesain ulang layar, telaah referensi dan terapkan arah tanpa menyalin
 
 - `/`: Anthropic/Linear/Perplexity, warm editorial, product-as-hero, copy ringan tanpa oversharing.
 - `/chat`: Kimi/Claude.ai/ChatGPT, sidebar riwayat ringan `256px` tanpa border per item, `Obrolan Baru [Ctrl K]`, composer rounded `20px` dengan tombol kirim bulat `Icon/ArrowUp`, right-side Detail Drawer.
-- `/profile`: Read.cv/Contra/Linear Settings, dua kolom bersih, upload sertifikat, varian mahasiswa dan dosen; bobot rekomendasi tetap di backend.
+- `/profile`: Read.cv/Contra/Linear Settings, dua kolom bersih, `profile_items` untuk deskripsi proyek/prestasi/pengalaman/publikasi dengan bukti atau tautan opsional, varian mahasiswa dan dosen; bobot rekomendasi tetap di backend.
 - `/admin`: Linear/Stripe/Vercel, sidebar operasional lima modul, status dot/tabular mono, master-detail triage queue, tanpa Overview/charts.
 - Mobile `390×844` untuk semua alur non-admin: `/`, `/login`, `/chat`, `/profile`.
 

@@ -40,7 +40,7 @@ Skala ukuran kanonis: `11, 12, 13, 14, 16, 18, 20, 22, 28, 40` px. Pecahan `11.5
 
 ### Auth
 
-Route tetap lima, tanpa route `/register` terpisah. `/login` memakai tab `Masuk | Aktivasi & Daftar`; artboard mencakup `login-desktop`, `login-mobile`, `register-desktop`, `register-mobile`. Tab aktivasi menyediakan switch `Mahasiswa / Dosen` untuk klaim dengan email kampus dan NIM/NIDN/NIP melalui `POST /api/v1/auth/register/claim`, serta `Mitra Eksternal` untuk pengajuan akun yang aktif setelah persetujuan Admin CDC.
+Route tetap lima, tanpa route `/register` terpisah. `/login` memakai tab `Masuk | Aktivasi & Daftar`; artboard mencakup `login-desktop`, `login-mobile`, `register-desktop`, `register-mobile`. Tab aktivasi menyediakan switch `Mahasiswa / Dosen` untuk klaim dengan email kampus dan NIM/NIDN/NIP melalui `POST POST /api/v1/auth/claim`, serta `Mitra Eksternal` untuk pengajuan akun yang aktif setelah persetujuan Admin CDC.
 
 ### `/chat`
 
@@ -98,66 +98,3 @@ Delapan starting point: `Desktop (Light)`, `Mobile (Light)`, `Admin (Light)`, `A
 | `copy.trailing-period` | 0 |
 | `type.sizes` | tepat 10 ukuran |
 | `token.hardcoded-color` | 112 (turun dari 1261; putih sengaja dan border alpha) |
-*** Delete File: docs/ui-dan-halaman.md
-*** Add File: docs/ui-dan-halaman.md
-# Rancangan UI dan Halaman CampusGrow-in
-
-Lima route kanonis: `/`, `/login`, `/chat`, `/profile`, `/admin`. Desain final mencakup 34 artboard dan 34 komponen. Data dan aksi berasal dari API/DB.
-
-## Halaman publik
-
-### `/`
-
-Landing menampilkan manfaat produk dengan bahasa Indonesia natural dan CTA menuju `/login`. Desktop memakai hero browser mockup live AI Chat serta bento visual 2×2 untuk Sertifikat, Dosen & Publikasi, WhatsApp Resmi, dan Privasi. Mobile berukuran `390×hug`, disusun native mobile-first: hero rata kiri, CTA bertumpuk 44px, phone chat preview card, tiga visual bento cards bertumpuk, forest CTA card, dan footer. Tidak menampilkan detail operasional internal.
-
-### `/login`
-
-Route autentikasi tetap `/login`; tidak ada route `/register` terpisah. Tab `Masuk | Aktivasi & Daftar` tampil pada `login-desktop`, `login-mobile`, `register-desktop`, dan `register-mobile`. Aktivasi menyediakan switch `Mahasiswa / Dosen`, dengan email kampus dan NIM/NIDN/NIP sesuai `POST /api/v1/auth/register/claim`. `Mitra Eksternal` mengajukan akun yang aktif setelah disetujui Admin CDC. Form menampilkan validasi dan feedback hasil.
-
-## Halaman pengguna
-
-### `/chat`
-
-Chat menggunakan sidebar riwayat `256px`, aksi `Obrolan Baru [Ctrl K]`, dan Detail Drawer pada kartu hasil. Guest hanya mencari mahasiswa yang memilih tampil, dengan proyeksi data publik. Sediakan state loading, kosong, dan error. Data hasil harus nyata; jangan tampilkan persentase skor atau bobot internal.
-
-### `/profile`
-
-Profil mahasiswa memisahkan data akademik read-only dari bagian yang dapat diedit. Pemilik mengatur visibilitas kontak dan profil.
-
-Profil dosen di `profile-lecturer-desktop` dan `profile-lecturer-mobile` memuat NIP, prodi, fakultas, dan email sebagai data akademik read-only. Toggle `Ketersediaan Membimbing` default nonaktif. Bagian `Artikel, Paper & Publikasi` menerima DOI, Google Scholar, atau PDF dengan badge `Paper`/`Artikel`. Tampilkan bidang keahlian/riset sebagai chips, rekam jejak bimbingan, dan kontak bimbingan publik.
-
-## `/admin`
-
-Panel admin punya sidebar `280px` dan lima modul operasional, tanpa Overview atau charts. Cakupan terinspirasi operasional inti `aitf-platform`.
-
-1. `Lomba & Approval` (`admin-desktop`, `admin-mobile`): antrean, detail, dan aksi review dengan konfirmasi.
-2. `Broadcast WA` (`admin-wa-desktop`, `admin-wa-mobile`): antrean dan status pengiriman.
-3. `Job Crawler & Log` (`admin-crawler-desktop`, `admin-crawler-mobile`): buat job cepat, status Running/Completed/Failed, aksi Cancel/Re-run, serta log audit `crawl_seen_urls`.
-4. `Loker & Akses Mitra` (`admin-access-desktop`, `admin-access-mobile`): tinjau loker dan kelola akses mitra.
-5. `Pengaturan Sistem` (`admin-settings-desktop`, `admin-settings-mobile`): endpoint LLM/model/API key, Tes Koneksi, ambang auto-publish, approval dan mode WA, batas crawler, serta `Reset ke .env`.
-
-Drawer navigasi mobile memakai `admin-sidebar-mobile`.
-
-## Tema, responsif, aksesibilitas
-
-Light/Dark memakai 17 variabel koleksi `Theme` di `:root` dan `.dark`, dengan revisi kontras WCAG AA. Tema mengikuti `prefers-color-scheme`; toggle manual `Terang | Gelap` tersedia di topbar landing, `/profile`, dan footer sidebar/drawer. Mobile dirancang untuk `390×hug`, target sentuh minimal 44px, layout satu kolom non-admin, keyboard navigation, focus jelas, dan state loading/kosong/error. Detail token tercantum di `design/design-system.md`.
-
-## Peta desain final
-
-Sumber: `design/campusgrow.figcraft`. Total 34 artboard dan 34 komponen.
-
-### 13 Desktop Light
-
-`landing-desktop`, `login-desktop`, `register-desktop`, `chat-desktop`, `chat-empty-desktop`, `chat-detail-drawer-desktop`, `profile-desktop`, `profile-lecturer-desktop`, `admin-desktop`, `admin-wa-desktop`, `admin-crawler-desktop`, `admin-access-desktop`, `admin-settings-desktop`.
-
-### 15 Mobile Light
-
-`landing-mobile`, `login-mobile`, `register-mobile`, `chat-mobile`, `chat-empty-mobile`, `chat-sidebar-mobile`, `chat-detail-drawer-mobile`, `profile-mobile`, `profile-lecturer-mobile`, `admin-mobile`, `admin-wa-mobile`, `admin-crawler-mobile`, `admin-access-mobile`, `admin-settings-mobile`, `admin-sidebar-mobile`.
-
-### 6 Variable-Bound Dark Mode Showcase
-
-`landing-dark-desktop`, `chat-dark-desktop`, `profile-dark-desktop`, `admin-dark-desktop`, `chat-dark-mobile`, `admin-dark-mobile`.
-
-## Audit FigCraft final
-
-`0` high; `color.contrast` turun dari 25 ke 0. `spacing.off-grid`: 0; `type.too-small`: 0; `radius.off-scale`: 0. Satu temuan medium `type.sizes`.

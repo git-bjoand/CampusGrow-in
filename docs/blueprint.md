@@ -17,7 +17,7 @@ Ruang lingkupnya satu perguruan tinggi. Data prodi, mahasiswa, dan dosen adalah 
 | Rute | Fungsi |
 | --- | --- |
 | `/chat` | Antarmuka pencarian. Guest tanpa login hanya memakai `search_students` untuk profil `open_to_discovery=true`, maksimal 5 hasil dengan proyeksi publik terbatas. Guest dibatasi 10 pesan/hari per `IP + guest_id` (reset pukul 00:00 WIB/UTC+7) dan 3 request/menit, tanpa `chat_sessions`; browser mengirim sliding window maksimal 6 pesan tunggal terakhir. `guest_id` disimpan di cookie HttpOnly `cg_guest_id`. Stakeholder terverifikasi mendapat lapisan kedua setelah persetujuan `admin_cdc`. Role login memakai tool sesuai izin. Tidak ada feed atau halaman eksplorasi terpisah. |
-| `/admin` | Panel operasional CDC untuk `admin_cdc`, dengan empat tab: **Validasi & Akses**, **Kurasi Peluang** (loker/lomba draft/review/publish + trigger crawler), **Profil & Master Akademik** (data master akademik & status klaim), dan **WhatsApp & Log** (status bot/grup WA, log crawler, pengaturan ringan). |
+| `/admin` | Panel `admin_cdc` berisi lima modul operasional tanpa Overview/charts: **Lomba & Approval**, **Broadcast WA**, **Job Crawler & Log**, **Loker & Akses Mitra** (termasuk manajemen `academic_master`), dan **Pengaturan Sistem**. |
 
 ### Halaman sekunder dan kanal
 
