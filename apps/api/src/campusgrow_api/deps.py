@@ -54,7 +54,9 @@ def resolve_chat_actor(request: Request) -> ActorContext:
     # ponytail: replace with cg_session lookup once auth router lands
     mode = os.getenv("API_AUTH_MODE", "dev_bypass").strip().lower()
     if mode == "dev_bypass":
-        role = request.headers.get("X-Dev-Role", "guest").strip().lower()
+        role = (
+            request.headers.get("X-Dev-Role") or os.getenv("API_DEV_DEFAULT_ROLE", "guest")
+        ).strip().lower()
         if role == "student":
             return ActorContext(
                 role="student",

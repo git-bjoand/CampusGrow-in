@@ -184,18 +184,8 @@ class PostgresRetrievalStore:
             where.append("s.skills && %s::text[]")
             params.append(skills)
         # Select an explicit public projection. Private identity/account columns never enter rows.
-        sql = (
-            "SELECT s.user_id::text AS id, s.full_name AS name, sp.name AS study_program, "
-            "s.semester, s.skills, s.profile_items, CASE WHEN s.show_whatsapp_to_public "
-            "THEN s.whatsapp_contact ELSE NULL END AS public_contact, 1.0 AS score "
-            "FROM students s JOIN study_programs sp ON sp.id=s.study_program_id WHERE "
-            + " AND ".join(where)
-            + " AND (s.full_name ILIKE %s OR sp.name ILIKE %s "
-            + "OR array_to_string(s.skills, ' ') ILIKE %s "
-            + "OR array_to_string(s.interests, ' ') ILIKE %s) ORDER BY s.full_name LIMIT %s"
-        )
-        terms = query.split()
-        match = " AND ".join(
+        terms = list(dict.fromkeys(re.findall(r"[0-9A-Za-z]+", query)))
+        match = " OR ".join(
             "(s.full_name ILIKE %s OR sp.name ILIKE %s OR "
             "array_to_string(s.skills,' ') ILIKE %s OR "
             "array_to_string(s.interests,' ') ILIKE %s)"
@@ -208,7 +198,7 @@ class PostgresRetrievalStore:
             "THEN s.whatsapp_contact ELSE NULL END AS public_contact "
             "FROM students s JOIN study_programs sp ON sp.id=s.study_program_id WHERE "
             + " AND ".join(where)
-            + (" AND " + match if match else "")
+            + (f" AND ({match})" if match else "")
             + " ORDER BY s.full_name LIMIT %s"
         )
         rows = self._rows(sql, search_params)
@@ -228,13 +218,23 @@ class PostgresRetrievalStore:
         ]
 
     def search_lecturers(self, query, *, query_vec=None, limit=10, open_only=True):
-        sql = """SELECT l.user_id::text AS id, l.full_name AS name,
-            coalesce(sp.faculty,'Kampus') faculty, l.expertise, l.profile_items,
-            CASE WHEN l.show_whatsapp_to_public THEN l.whatsapp_contact ELSE NULL END public_contact
-            FROM lecturers l LEFT JOIN study_programs sp ON sp.id=l.study_program_id
-            WHERE l.open_to_supervision=true AND (l.full_name ILIKE %s
-              OR array_to_string(l.expertise,' ') ILIKE %s) ORDER BY l.full_name LIMIT %s"""
-        rows = self._rows(sql, (f"%{query}%", f"%{query}%", min(max(limit, 1), 50)))
+        terms = list(dict.fromkeys(re.findall(r"[0-9A-Za-z]+", query)))
+        match = " OR ".join(
+            "(l.full_name ILIKE %s OR array_to_string(l.expertise,' ') ILIKE %s)"
+            for _ in terms
+        )
+        params: list[Any] = [f"%{term}%" for term in terms for _ in range(2)]
+        params.append(min(max(limit, 1), 50))
+        sql = (
+            "SELECT l.user_id::text AS id, l.full_name AS name, "
+            "coalesce(sp.faculty,'Kampus') faculty, l.expertise, l.profile_items, "
+            "CASE WHEN l.show_whatsapp_to_public THEN l.whatsapp_contact ELSE NULL END public_contact "
+            "FROM lecturers l LEFT JOIN study_programs sp ON sp.id=l.study_program_id "
+            "WHERE l.open_to_supervision=true"
+            + (f" AND ({match})" if match else "")
+            + " ORDER BY l.full_name LIMIT %s"
+        )
+        rows = self._rows(sql, params)
         return [
             ChatLecturerItem(
                 type="lecturer",

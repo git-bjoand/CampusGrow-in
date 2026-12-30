@@ -116,3 +116,35 @@ def test_chat_sessions_auth_and_invalid_uuid(
     ok_resp = client.get("/api/v1/chat/sessions", headers={"X-Dev-Role": "student"})
     assert ok_resp.status_code == 200
     assert ok_resp.json() == {"items": []}
+
+
+def test_dev_default_role_env_routes_without_header(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen_roles: list[str] = []
+
+    def fake_run_chat(_req: Any, *, actor: Any, store: Any) -> ChatResponse:
+        seen_roles.append(actor.role)
+        return ChatResponse(
+            answer="Halo dari env role!",
+            steps=[],
+            items=[],
+            learning_recommendations=[],
+            pending_action=None,
+        )
+
+    @contextmanager
+    def fake_db_tx():
+        yield object()
+
+    monkeypatch.setenv("API_DEV_DEFAULT_ROLE", "student")
+    monkeypatch.setattr(chat_mod, "run_chat", fake_run_chat)
+    monkeypatch.setattr(chat_mod, "db_tx", fake_db_tx)
+    monkeypatch.setattr(chat_mod, "_user_exists", lambda _conn, _uid: False)
+
+    resp = client.post("/api/v1/chat", json={"message": "Ada lomba UPNVJT?"})
+    assert resp.status_code == 200
+    assert seen_roles == ["student"]
+    assert resp.json()["answer"] == "Halo dari env role!"
+
