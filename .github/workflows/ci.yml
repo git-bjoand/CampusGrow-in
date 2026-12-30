@@ -12,6 +12,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Block tracked secrets and local runtime files
+        run: |
+          BAD_FILES=$(git ls-files | grep -E '(^|/)\.env$|\.pem$|\.key$|\.storage_state\.json$|^\.playwright-cookies/|^data/|^logs/|^package-lock\.json$' || true)
+          if [ -n "$BAD_FILES" ]; then
+            echo "Forbidden sensitive/runtime files tracked in Git:"
+            echo "$BAD_FILES"
+            exit 1
+          fi
+      - name: Scan for obvious hardcoded secrets
+        run: |
+          LEAKS=$(git grep -n -I -E '(AIza[0-9A-Za-z_-]{35}|sk-(proj-)?[0-9A-Za-z_-]{20,}|ghp_[0-9A-Za-z]{36}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)' -- ':!.env.example' ':!docs/**' ':!.github/workflows/ci.yml' || true)
+          if [ -n "$LEAKS" ]; then
+            echo "Potential hardcoded secret detected:"
+            echo "$LEAKS"
+            exit 1
+          fi
+
   python:
     runs-on: ubuntu-latest
     steps:
@@ -20,7 +41,7 @@ jobs:
         with:
           python-version: "3.12"
           enable-cache: true
-      - run: uv sync --all-packages
+      - run: uv sync --all-packages --frozen
       - run: uv run ruff check apps/api services/engine
       - name: Run pytest
         run: |
@@ -69,8 +90,12 @@ jobs:
         run: command -v psql >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y postgresql-client)
       - name: Apply migrations, seed, and verify constraints
         run: |
-          PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f db/migrations/001_init_v1.sql
-          PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f db/migrations/002_add_playwright_adapter.sql
-          PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f db/seeds/001_seed_v1_dummy.sql
-          PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f db/seeds/002_seed_default_job_sources.sql
+          for f in db/migrations/[0-9]*.sql; do
+            echo "Applying migration: $f"
+            PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f "$f"
+          done
+          for f in db/seeds/[0-9]*.sql; do
+            echo "Applying seed: $f"
+            PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f "$f"
+          done
           PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f db/migrations/verify_v1_constraints.sql
