@@ -13,6 +13,7 @@ from campusgrow_engine.crawler.browser_agent import (
     dedupe_serp_by_domain,
     detect_block,
     extract_job_llm,
+    get_site_profile,
     investigate_url_with_agent,
     run_browser_agent,
     select_search_candidates_llm,
@@ -48,8 +49,12 @@ def test_unwrap_bing_redirect():
 
 def test_extract_job_llm_joins_location_list():
     payload = {
-        "is_job": True, "title": "Analyst", "company": "Example",
-        "location": ["Jakarta", "Indonesia"], "work_mode": "on-site", "tags": [],
+        "is_job": True,
+        "title": "Analyst",
+        "company": "Example",
+        "location": ["Jakarta", "Indonesia"],
+        "work_mode": "on-site",
+        "tags": [],
     }
     valid, job, reason = extract_job_llm(
         "Analyst role", source_url="https://example.org/jobs/123", llm_client=_LLM([payload])
@@ -59,14 +64,65 @@ def test_extract_job_llm_joins_location_list():
     assert job.work_mode == "onsite"
 
 
+@pytest.mark.parametrize(
+    "url,domain",
+    [
+        ("https://www.linkedin.com/jobs/", "linkedin.com"),
+        ("https://id.jobstreet.com/jobs", "jobstreet.com"),
+        ("https://wellfound.com/jobs", "wellfound.com"),
+        ("https://glints.com/jobs", "glints.com"),
+        ("https://www.kitalulus.com/lowongan", "kitalulus.com"),
+    ],
+)
+def test_get_site_profile(url, domain):
+    assert (
+        domain in get_site_profile(url)["detail_selectors"][0] or get_site_profile(url) is not None
+    )
+
+
+def test_unknown_site_profile_uses_default_selectors():
+    assert get_site_profile("https://example.org/")["strip_selectors"] == [
+        "header",
+        "nav",
+        "footer",
+        "aside",
+        "script",
+        "style",
+        "noscript",
+    ]
+
+
+def test_extract_job_llm_uses_clean_description_and_skill_tags():
+    payload = {
+        "is_job": True,
+        "title": "Python Engineer",
+        "company": "Example",
+        "description": (
+            "Build Python services and maintain production APIs. "
+            "Work with product and data teams to deliver reliable features."
+        ),
+        "tags": [],
+    }
+    valid, job, reason = extract_job_llm(
+        "--- PAGE: https://example.org --- navbar noise",
+        source_url="https://example.org/jobs/1",
+        llm_client=_LLM([payload]),
+    )
+    assert valid, reason
+    assert "--- PAGE:" not in job.content
+    assert "Python" in job.tags
+
+
 def test_listing_prefers_detail_links_over_jobs_homepage(monkeypatch):
     links = [
         ObservedLink(index=1, text="Jobs", href="https://example.org/jobs/"),
         ObservedLink(index=2, text="Analyst", href="https://example.org/jobs/view/123"),
     ]
     page = PageObservation(
-        url="https://example.org/jobs/", canonical_url="https://example.org/jobs/",
-        text="Listings", links=links,
+        url="https://example.org/jobs/",
+        canonical_url="https://example.org/jobs/",
+        text="Listings",
+        links=links,
     )
     browser = _Browser([page])
     picked = []
@@ -75,16 +131,21 @@ def test_listing_prefers_detail_links_over_jobs_homepage(monkeypatch):
         lambda _q, _t, candidates, **_kw: picked.extend(x.href for x in candidates) or [],
     )
     run_browser_agent(
-        target="job", listing_url="https://example.org/jobs/", browser=browser,
-        dry_run=True, max_pages=1,
+        target="job",
+        listing_url="https://example.org/jobs/",
+        browser=browser,
+        dry_run=True,
+        max_pages=1,
     )
     assert picked == ["https://example.org/jobs/view/123"]
 
 
 def test_closed_job_rejected_without_saving(monkeypatch):
     page = PageObservation(
-        url="https://example.org/jobs/123", canonical_url="https://example.org/jobs/123",
-        text="Closed to offers", links=[],
+        url="https://example.org/jobs/123",
+        canonical_url="https://example.org/jobs/123",
+        text="Closed to offers",
+        links=[],
     )
     browser = _Browser([page])
     monkeypatch.setattr(

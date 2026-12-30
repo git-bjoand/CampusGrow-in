@@ -29,6 +29,7 @@ from campusgrow_engine.crawler.policy import (
     canonicalize_url,
     compute_job_content_hash,
     default_valid_until,
+    extract_skill_tags,
     google_drive_download_url,
     infer_kind,
     normalize_tags,
@@ -174,6 +175,83 @@ class PageObservation(BaseModel):
     blocked_reason: str | None = None
 
 
+DEFAULT_STRIP_SELECTORS = ["header", "nav", "footer", "aside", "script", "style", "noscript"]
+SITE_EXTRACTION_PROFILES: dict[str, dict[str, list[str]]] = {
+    "linkedin.com": {
+        "detail_selectors": [
+            ".jobs-search__job-details--wrapper",
+            ".jobs-details__main-content",
+            ".job-view-layout",
+            "main",
+        ],
+        "listing_link_selectors": [
+            "a[href*='/jobs/view/']",
+            "a.job-card-container__link",
+            "a.job-card-list__title--link",
+        ],
+        "strip_selectors": [
+            "header",
+            "nav",
+            "footer",
+            ".jobs-similar-jobs",
+            ".jobs-premium-upsell",
+            "[data-test-id='similar-jobs']",
+            ".artdeco-global-alert",
+        ],
+    },
+    "jobstreet.com": {
+        "detail_selectors": [
+            "[data-automation='jobDetailsPage']",
+            "[data-automation='jobAdDetails']",
+            "main",
+        ],
+        "listing_link_selectors": [
+            "a[data-automation='jobTitle']",
+            "a[href*='/id/job/']",
+            "a[href*='/job/']",
+        ],
+        "strip_selectors": [
+            "header",
+            "nav",
+            "footer",
+            "[data-automation='recommendedJobs']",
+            "[data-automation='job-detail-report']",
+        ],
+    },
+    "wellfound.com": {
+        "detail_selectors": ["[data-test='JobDetail']", "main", "article"],
+        "listing_link_selectors": ["a[href*='/jobs/']"],
+        "strip_selectors": ["header", "nav", "footer"],
+    },
+    "glints.com": {
+        "detail_selectors": ["[class*='JobDetail']", "main", "article"],
+        "listing_link_selectors": ["a[href*='/opportunities/jobs/']"],
+        "strip_selectors": ["header", "nav", "footer"],
+    },
+    "kitalulus.com": {
+        "detail_selectors": ["main", "article"],
+        "listing_link_selectors": ["a[href*='/lowongan/']"],
+        "strip_selectors": ["header", "nav", "footer"],
+    },
+}
+
+
+def get_site_profile(url: str) -> dict[str, list[str]]:
+    host = (urlsplit(url).hostname or "").lower().removeprefix("www.")
+    return next(
+        (
+            profile
+            for suffix, profile in SITE_EXTRACTION_PROFILES.items()
+            if host == suffix or host.endswith("." + suffix)
+        ),
+        {
+            "detail_selectors": [],
+            "listing_link_selectors": [],
+            "strip_selectors": DEFAULT_STRIP_SELECTORS,
+        },
+    )
+
+
 class AgentStepAction(BaseModel):
     action: Literal["open_link", "scroll", "done", "skip"]
     link_index: int | None = None
@@ -287,16 +365,42 @@ class PlaywrightBrowser:
             self._browser.close()
         self._playwright.stop()
 
-    def _observe(self, requested_url: str) -> PageObservation:
+    def _observe(
+        self, requested_url: str, *, mode: Literal["detail", "listing"] = "detail"
+    ) -> PageObservation:
         url = self._page.url
         title = self._page.title()
-        text = re.sub(r"\n{3,}", "\n\n", self._page.locator("body").inner_text())[:10000]
-        rows = self._page.locator("a[href]").evaluate_all(
+        profile = get_site_profile(url or requested_url)
+        text = self._page.evaluate(
+            """({selectors, strip}) => {
+                const root = [...selectors, 'main', 'article', '[role="main"]']
+                    .flatMap(s => [...document.querySelectorAll(s)])
+                    .find(el => (el.innerText || '').trim().length >= 120) || document.body;
+                const clone = root.cloneNode(true);
+                if (strip.length) {
+                    clone.querySelectorAll(strip.join(',')).forEach(el => el.remove());
+                }
+                return (clone.innerText || '').replace(/\\n{3,}/g, '\\n\\n').trim().slice(0, 10000);
+            }""",
+            {
+                "selectors": profile["detail_selectors"],
+                "strip": profile["strip_selectors"] or DEFAULT_STRIP_SELECTORS,
+            },
+        )
+        link_selector = ",".join(profile["listing_link_selectors"]) if mode == "listing" else ""
+        rows = self._page.locator(link_selector or "a[href]").evaluate_all(
             "els => els.filter(a => { const r=a.getBoundingClientRect(); "
             "return r.width && r.height && a.innerText.trim() }).slice(0,40)"
             ".map(a => ({href:a.href,text:a.innerText.trim(),"
             "snippet:(a.parentElement?.innerText||'').trim().slice(0,300)}))"
         )
+        if mode == "listing" and not rows and link_selector:
+            rows = self._page.locator("a[href]").evaluate_all(
+                "els => els.filter(a => { const r=a.getBoundingClientRect(); "
+                "return r.width && r.height && a.innerText.trim() }).slice(0,40)"
+                ".map(a => ({href:a.href,text:a.innerText.trim(),"
+                "snippet:(a.parentElement?.innerText||'').trim().slice(0,300)}))"
+            )
         links = [
             ObservedLink(index=i, href=row["href"], text=row["text"], snippet=row["snippet"])
             for i, row in enumerate(rows, 1)
@@ -319,13 +423,16 @@ class PlaywrightBrowser:
                 " }).sort((a,b)=>(b.naturalWidth||b.width)*(b.naturalHeight||b.height)-"
                 "(a.naturalWidth||a.width)*(a.naturalHeight||a.height))[0]?.currentSrc || null"
             )
+        poster_url = urljoin(url, poster) if poster else None
+        if poster_url and "drive.google.com/drive-viewer/" in poster_url.lower():
+            poster_url = None
         return PageObservation(
             url=url or requested_url,
             canonical_url=canonicalize_url(url or requested_url),
             title=title,
             text=text,
             links=links,
-            poster_url=urljoin(url, poster) if poster else None,
+            poster_url=poster_url,
             blocked_reason=detect_block(url, title, text),
         )
 
@@ -394,10 +501,10 @@ class PlaywrightBrowser:
         self._page.wait_for_timeout(1200)
         return self._observe(url)
 
-    def scroll_down(self) -> PageObservation:
+    def scroll_down(self, *, mode: Literal["detail", "listing"] = "detail") -> PageObservation:
         self._page.evaluate("window.scrollBy(0, 900)")
         self._page.wait_for_timeout(800)
-        return self._observe(self._page.url)
+        return self._observe(self._page.url, mode=mode)
 
     def search_web(
         self,
@@ -611,7 +718,9 @@ def extract_job_llm(
 ) -> tuple[bool, JobCandidate | None, str | None]:
     prompt = (
         "Extract job JSON: is_job,title,company,location,work_mode,kind,tags,"
-        "application_url,posted_at,valid_until,summary. Do not invent facts. "
+        "application_url,posted_at,valid_until,description. Set description as clean structured "
+        "summary of responsibilities, qualifications/requirements, benefits/salary if stated, "
+        "up to about 2500 chars; exclude navigation, footer, sidebar noise. Do not invent facts. "
         'Set "is_job": false if posting explicitly says "Closed to offers", '
         '"No longer accepting applications", or "Lowongan sudah ditutup". '
         f"Source {source_url}. Text:\n{text[:25000]}"
@@ -628,20 +737,31 @@ def extract_job_llm(
             return False, None, "missing title or company"
         location = data.get("location")
         if isinstance(location, list):
-            location = ", ".join(
-                item.strip() for item in location if isinstance(item, str) and item.strip()
-            )[:160] or None
+            location = (
+                ", ".join(
+                    item.strip() for item in location if isinstance(item, str) and item.strip()
+                )[:160]
+                or None
+            )
         tags = normalize_tags(data.get("tags") or [])
         posted = parse_datetime(data.get("posted_at"))
         kind = infer_kind(title, tags, data.get("kind"))
         raw_mode = str(data.get("work_mode") or "").strip().lower()
         mode = {
-            "onsite": "onsite", "on-site": "onsite", "di kantor": "onsite",
-            "remote": "remote", "wfh": "remote", "work from home": "remote",
+            "onsite": "onsite",
+            "on-site": "onsite",
+            "di kantor": "onsite",
+            "remote": "remote",
+            "wfh": "remote",
+            "work from home": "remote",
             "hybrid": "hybrid",
         }.get(raw_mode)
         source = canonicalize_url(source_url)
         application = canonicalize_url(data.get("application_url") or source)
+        content = str(data.get("description") or "").strip()
+        if len(content) < 40:
+            content = re.sub(r"\s+", " ", text).strip()
+        tags = extract_skill_tags(title, content, tags)
         job = JobCandidate(
             platform_origin=urlsplit(source).netloc,
             kind=kind,
@@ -652,7 +772,7 @@ def extract_job_llm(
             location=location,
             work_mode=mode,
             tags=tags,
-            content=text[:25000],
+            content=content[:10000],
             posted_at=posted,
             valid_until=parse_datetime(data.get("valid_until")) or default_valid_until(posted),
         )
@@ -670,7 +790,7 @@ def investigate_url_with_agent(
     target: Literal["job", "competition"],
     browser,
     discovered_keyword=None,
-    source_id=None,
+    source_id: int | None = None,
     max_steps=4,
     pool=None,
     dry_run=False,
@@ -737,7 +857,7 @@ def investigate_url_with_agent(
                 outcome.reason or "-",
             )
             return outcome
-        chunks.append(f"--- PAGE: {current.canonical_url} ---\n{current.text}")
+        chunks.append(current.text)
         observed_links.extend((link.href, link.text) for link in current.links)
         logger.info(
             "[agent:{}] STEP {}/{} url={} chars={}",
@@ -792,14 +912,20 @@ def investigate_url_with_agent(
     if target == "job" and any(
         marker in text.casefold()
         for marker in (
-            "closed to offers", "no longer accepting applications", "lowongan sudah ditutup",
+            "closed to offers",
+            "no longer accepting applications",
+            "lowongan sudah ditutup",
             "this job is no longer available",
         )
     ):
         outcome = AgentSiteOutcome(
-            target=target, seed_url=url, visited_urls=visited,
-            steps_taken=min(step, max_steps), decision="rejected_expired",
-            status="rejected", reason="job listing is closed",
+            target=target,
+            seed_url=url,
+            visited_urls=visited,
+            steps_taken=min(step, max_steps),
+            decision="rejected_expired",
+            status="rejected",
+            reason="job listing is closed",
         )
         if on_outcome:
             on_outcome(outcome)
@@ -808,9 +934,13 @@ def investigate_url_with_agent(
     job = None
     if target == "job":
         detail_url = next(
-            (visited_url for visited_url in reversed(visited) if re.search(
-                r"/jobs/view/|currentJobId=|/id/job/|/job/|/jobs/\d+", visited_url, re.I
-            )),
+            (
+                visited_url
+                for visited_url in reversed(visited)
+                if re.search(
+                    r"/jobs/view/|currentJobId=|/id/job/|/job/|/jobs/\d+", visited_url, re.I
+                )
+            ),
             canonical,
         )
         valid, job, reason = extract_job_llm(text, source_url=detail_url, llm_client=llm_client)
@@ -911,7 +1041,7 @@ def run_browser_agent(
     headed: bool = False,
     profile_dir: Path | None = None,
     cookies_file: Path | None = None,
-    source_id=None,
+    source_id: int | None = None,
     pool=None,
     dry_run=False,
     browser=None,
@@ -937,6 +1067,8 @@ def run_browser_agent(
             active = manager.__enter__()
         if listing_url:
             page = active.open_url(listing_url)
+            if isinstance(active, PlaywrightBrowser):
+                page = active._observe(listing_url, mode="listing")
             if page.blocked_reason:
                 summary.blocked += 1
                 summary.status = "failed"
@@ -958,7 +1090,11 @@ def run_browser_agent(
             found: dict[str, ObservedLink] = {}
             observations = [page]
             for _ in range(max(0, min(max_pages, 5) - 1)):
-                observations.append(active.scroll_down())
+                observations.append(
+                    active.scroll_down(mode="listing")
+                    if isinstance(active, PlaywrightBrowser)
+                    else active.scroll_down()
+                )
             utility = re.compile(
                 r"(?:login|signin|signup|register|privacy|terms|policy|help|about|logout)", re.I
             )
@@ -986,9 +1122,7 @@ def run_browser_agent(
             ]
             summary.skipped_seen += len(links) - len(unseen)
             unseen = [link.model_copy(update={"index": i}) for i, link in enumerate(unseen, 1)]
-            detail_pattern = re.compile(
-                r"/jobs/view/|currentJobId=|/id/job/|/job/|/jobs/\d+", re.I
-            )
+            detail_pattern = re.compile(r"/jobs/view/|currentJobId=|/id/job/|/job/|/jobs/\d+", re.I)
             detail_links = [link for link in unseen if detail_pattern.search(link.href)]
             if detail_links:
                 unseen = detail_links + [

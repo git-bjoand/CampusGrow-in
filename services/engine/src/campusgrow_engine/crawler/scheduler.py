@@ -13,6 +13,7 @@ from campusgrow_engine.crawler.browser_agent import run_browser_agent
 from campusgrow_engine.crawler.cookies import DEFAULT_COOKIES_DIR, cookies_path_for
 from campusgrow_engine.crawler.models import SourceSpec
 from campusgrow_engine.crawler.repository import (
+    get_source_by_slug,
     list_competitions_due_refresh,
     list_due_sources,
     update_source_run_result,
@@ -109,6 +110,11 @@ def dispatch_source(
     on_item: Callable | None = None,
     on_outcome: Callable | None = None,
 ) -> dict[str, Any]:
+    if not dry_run and pool is not None and source.id is None:
+        with transaction(pool) as conn:
+            db_source = get_source_by_slug(conn, source.slug)
+        if db_source:
+            source = source.model_copy(update={"id": db_source.id})
     cfg = source.config_json
     limit, pages, steps = (
         int(limit if limit is not None else cfg.get("limit", 10)),
@@ -128,6 +134,7 @@ def dispatch_source(
         dry_run=dry_run,
         force_refresh=force_refresh,
         seen_cache_path=seen_cache_path,
+        source_id=source.id,
     )
     now = datetime.now(UTC)
     try:
@@ -147,7 +154,9 @@ def dispatch_source(
             ]
         elif source.adapter_type == "html_scraper":
             search_url = build_source_search_url(
-                source, keyword=keyword or cfg.get("keyword"), kind=kind or cfg.get("kind"),
+                source,
+                keyword=keyword or cfg.get("keyword"),
+                kind=kind or cfg.get("kind"),
                 location=location,
             )
             results = [

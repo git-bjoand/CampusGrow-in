@@ -10,6 +10,7 @@ from campusgrow_engine.crawler.adapters import iter_jobs
 from campusgrow_engine.crawler.models import CrawlSummary, JobCandidate, SourceSpec
 from campusgrow_engine.crawler.policy import canonicalize_url, is_campus_relevant_job, sha256_hex
 from campusgrow_engine.crawler.repository import (
+    get_source_by_slug,
     is_url_seen,
     record_seen_url,
     update_source_status,
@@ -30,6 +31,11 @@ def run_job_source(
     keyword: str | None = None,
     kind: Literal["job", "internship"] | None = None,
 ) -> CrawlSummary:
+    if not dry_run and pool is not None and source.id is None and hasattr(pool, "connection"):
+        with transaction(pool) as conn:
+            db_source = get_source_by_slug(conn, source.slug)
+        if db_source:
+            source = source.model_copy(update={"id": db_source.id})
     if not dry_run and source.id is not None and pool is not None:
         with pool.connection() as lock_conn:
             acquired = lock_conn.execute(

@@ -636,3 +636,14 @@ class TestJobCandidate:
             content_hash="explicit_hash",
         )
         assert job.content_hash == "explicit_hash"
+
+
+def test_portal_urls_canonicalize_cleanly():
+    assert (
+        canonicalize_url("https://www.linkedin.com/jobs/view/4503974233?eBP=x&trackingId=y")
+        == "https://www.linkedin.com/jobs/view/4503974233"
+    )
+    assert (
+        canonicalize_url("https://www.jobstreet.com/id/job/96662914?type=standard&origin=cardTitle")
+        == "https://id.jobstreet.com/id/job/96662914"
+    )

@@ -61,6 +61,12 @@ def canonicalize_url(url: str) -> str:
     scheme = parts.scheme.lower()
     netloc = parts.netloc.lower()
     path = parts.path
+    host = netloc.rsplit(":", 1)[0].removeprefix("www.")
+    if host == "linkedin.com" and re.fullmatch(r"/jobs/view/\d+", path):
+        return urlunsplit(("https", "www.linkedin.com", path.rstrip("/"), "", ""))
+    if host.endswith("jobstreet.com") and re.fullmatch(r"/(?:id/)?job/\d+", path):
+        job_id = path.rsplit("/", 1)[-1]
+        return f"https://id.jobstreet.com/id/job/{job_id}"
     if len(path) > 1 and path.endswith("/"):
         path = path.rstrip("/")
     query = parts.query
