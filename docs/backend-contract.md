@@ -153,6 +153,10 @@ Dokumen ini adalah acuan serah-terima tunggal bagi pengembang backend `apps/api`
 | `POST` | `/api/v1/admin/broadcasts/:id/retry` | - | `200 { "item": BroadcastRecord }` (kembalikan `failed` → `queued` setelah cek duplikasi). |
 | `GET` | `/api/v1/admin/stakeholders` | `?is_active=true\|false` | `200 { "items": StakeholderAdminRecord[] }` |
 | `PATCH` | `/api/v1/admin/stakeholders/:id` | `{ "is_active": bool }` | `200 { "item": StakeholderAdminRecord }` |
+| `GET` | `/api/v1/admin/settings/llm` *(planned)* | - | `200 { "base_url", "model", "api_key_configured": bool, "api_key_hint": "...abcd \| null", "source": "db \| env" }`. **Dilarang** mengembalikan API key asli. |
+| `PUT` | `/api/v1/admin/settings/llm` *(planned)* | `{ "base_url": "string", "model": "string", "api_key"?: "string" }` | Enkripsi `api_key` dengan `Fernet(CONFIG_ENCRYPTION_KEY)` lalu simpan ke tabel `llm_settings` (jangan pernah menulis file `.env`). Fallback ke `.env` bila belum diset di DB. |
+| `POST` | `/api/v1/admin/settings/llm/test` *(planned)* | - | Kirim 1 ping kecil ke provider aktif untuk validasi key/model (`200 ok` atau error `401`/`429`/`502`). |
+| `GET` | `/api/v1/admin/usage/llm` *(planned)* | `?days=30` | Ringkasan pemakaian token dari `llm_usage_logs` (total hari ini, bulan ini, per `feature`, dan error API terakhir). Catatan: memantau pemakaian dari sisi aplikasi, bukan sisa saldo asli provider. |
 
 **Bentuk `CrawlSourceAdminRecord`:**
 ```json

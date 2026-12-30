@@ -101,7 +101,8 @@ Mengadaptasi pola scheduler berbasis database dari `sirkom` (`plan_scheduler.py`
    - Pasang **AWS Budgets Alert** di \$50 dan \$80.
 3. **Konfigurasi `.env` di server (jangan commit):**
    - `DATABASE_URL` (Supabase)
-   - `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`
+   - `SESSION_SECRET` & `CONFIG_ENCRYPTION_KEY` (kunci Fernet 32-byte untuk mengenkripsi API key LLM bila diubah dari `/admin`)
+   - `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` (fallback default bila belum diset di DB)
    - `EMBEDDING_ENABLED`, `EMBEDDING_BASE_URL`, `EMBEDDING_API_KEY`, `EMBEDDING_MODEL`, `EMBEDDING_DIM`
    - `NEXT_PUBLIC_API_MODE=live` & `INTERNAL_API_URL` (saat `apps/api` sudah lengkap)
    - Pastikan `.env`, `data/`, dan `logs/` tetap ter-ignore oleh Git.
