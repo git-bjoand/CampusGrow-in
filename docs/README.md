@@ -10,4 +10,3 @@ Lihat [README utama](../README.md) sebagai hub proyek dan dokumentasi.
 - [api.md](api.md)
 - [ui-dan-halaman.md](ui-dan-halaman.md)
 - [struktur-proyek.md](struktur-proyek.md)
-- [deployment.md](deployment.md)

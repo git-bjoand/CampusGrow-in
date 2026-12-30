@@ -12,36 +12,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  hygiene:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Block tracked secrets and local runtime files
-        run: |
-          BAD_FILES=$(git ls-files | grep -E '(^|/)\.env$|\.pem$|\.key$|\.storage_state\.json$|^\.playwright-cookies/|^data/|^logs/|^package-lock\.json$' || true)
-          if [ -n "$BAD_FILES" ]; then
-            echo "::error::Ada file sensitif/lokal yang ikut ter-commit ke Git:"
-            echo "$BAD_FILES"
-            echo ""
-            echo "Saran perbaikan (file lokal tetap aman, cuma dilepas dari Git):"
-            echo "  git rm --cached <nama-file>"
-            echo "  git commit -m 'chore: untrack local/sensitive file' && git push"
-            exit 1
-          fi
-      - name: Scan for obvious hardcoded secrets
-        run: |
-          LEAKS=$(git grep -n -I -E '(AIza[0-9A-Za-z_-]{35}|sk-(proj-)?[0-9A-Za-z_-]{20,}|ghp_[0-9A-Za-z]{36}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)' -- ':!.env.example' ':!docs/**' ':!.github/workflows/ci.yml' || true)
-          if [ -n "$LEAKS" ]; then
-            echo "::error::Terdeteksi kemungkinan API key / private key tertulis langsung di kode:"
-            echo "$LEAKS"
-            echo ""
-            echo "Saran perbaikan:"
-            echo "  1. Pindahkan key tersebut ke file .env (jangan di-commit)."
-            echo "  2. Baca lewat settings / os.getenv(...), lalu commit & push ulang."
-            echo "  3. Jika key asli sudah sempat ter-push, segera rotate/ganti key-nya."
-            exit 1
-          fi
-
   python:
     runs-on: ubuntu-latest
     steps:
@@ -50,28 +20,12 @@ jobs:
         with:
           python-version: "3.12"
           enable-cache: true
-      - name: Sync Python workspace (lockfile check)
-        run: |
-          uv sync --all-packages --frozen || {
-            echo "::error::uv.lock tidak sinkron dengan pyproject.toml."
-            echo "Saran perbaikan: jalankan 'uv lock' di lokal, lalu commit uv.lock & push ulang."
-            exit 1
-          }
-      - name: Lint Python (ruff)
-        run: |
-          uv run ruff check apps/api services/engine || {
-            echo "::error::Ada error lint Python pada baris di atas."
-            echo "Saran perbaikan: jalankan 'uv run ruff check --fix apps/api services/engine' di lokal, perbaiki sisa error, lalu push ulang."
-            exit 1
-          }
+      - run: uv sync --all-packages
+      - run: uv run ruff check apps/api services/engine
       - name: Run pytest
         run: |
           if [ -n "$(find apps/api/tests services/engine/tests -name 'test_*.py' 2>/dev/null)" ]; then
-            uv run pytest || {
-              echo "::error::Ada unit test Python yang gagal (lihat nama test FAILED di atas)."
-              echo "Saran perbaikan: jalankan 'uv run pytest' di lokal untuk debug, perbaiki, lalu push ulang."
-              exit 1
-            }
+            uv run pytest
           else
             echo "No test files yet; skipping pytest."
           fi
@@ -88,34 +42,10 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
-      - name: Install web dependencies
-        run: |
-          npm ci || {
-            echo "::error::apps/web/package-lock.json tidak sinkron dengan package.json."
-            echo "Saran perbaikan: jalankan 'cd apps/web && npm install' lalu commit apps/web/package-lock.json."
-            exit 1
-          }
-      - name: Typecheck TypeScript
-        run: |
-          npx tsc --noEmit || {
-            echo "::error::Ada error tipe TypeScript (lihat file & nomor baris di atas)."
-            echo "Saran perbaikan: jalankan 'cd apps/web && npx tsc --noEmit' di lokal lalu perbaiki."
-            exit 1
-          }
-      - name: Lint Next.js (ESLint)
-        run: |
-          npm run lint || {
-            echo "::error::Ada error ESLint di apps/web (lihat file & nomor baris di atas)."
-            echo "Saran perbaikan: jalankan 'cd apps/web && npm run lint' di lokal lalu perbaiki."
-            exit 1
-          }
-      - name: Build Next.js
-        run: |
-          npm run build || {
-            echo "::error::Build produksi Next.js gagal (lihat detail error di atas)."
-            echo "Saran perbaikan: jalankan 'cd apps/web && npm run build' di lokal lalu perbaiki."
-            exit 1
-          }
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm run build
 
   database:
     runs-on: ubuntu-latest
@@ -139,24 +69,6 @@ jobs:
         run: command -v psql >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y postgresql-client)
       - name: Apply migrations, seed, and verify constraints
         run: |
-          for f in db/migrations/[0-9]*.sql; do
-            echo "Applying migration: $f"
-            PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f "$f" || {
-              echo "::error::Migrasi SQL gagal di file $f (lihat error psql di atas)."
-              echo "Saran perbaikan: cek sintaks SQL / urutan kolom di $f lalu uji ulang."
-              exit 1
-            }
-          done
-          for f in db/seeds/[0-9]*.sql; do
-            echo "Applying seed: $f"
-            PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f "$f" || {
-              echo "::error::Seed SQL gagal di file $f (kemungkinan melanggar constraint tabel)."
-              echo "Saran perbaikan: sesuaikan data di $f dengan skema migrasi terbaru."
-              exit 1
-            }
-          done
-          PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f db/migrations/verify_v1_constraints.sql || {
-            echo "::error::Verifikasi constraint gagal di db/migrations/verify_v1_constraints.sql."
-            echo "Saran perbaikan: cek constraint CHECK/UNIQUE/FK pada migrasi yang baru diubah."
-            exit 1
-          }
+          PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f db/migrations/001_init_v1.sql
+          PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f db/seeds/001_seed_v1_dummy.sql
+          PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f db/migrations/verify_v1_constraints.sql

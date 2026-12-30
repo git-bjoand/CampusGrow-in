@@ -3,8 +3,8 @@
 ## Yang Dikunci (Fixed Contracts)
 
 - Monorepo: `apps/web`, `apps/api`, `services/engine`, `db/migrations`, dan `db/seeds`.
-- Dua belas tabel inti (termasuk `academic_master` dan `chat_sessions`) ditambah rencana tabel operasional migrasi `003` (`crawler_schedulers`, `crawl_jobs`, `system_settings`, `llm_usage_logs`) mengikuti [database-schema.md](database-schema.md); kontrak endpoint lengkap mengikuti [backend-contract.md](backend-contract.md) dan [api.md](api.md).
-- Lima route utama UI: `/`, `/login` (serta `/register` sebagai layar aktivasi & daftar mitra yang terhubung), `/chat`, `/profile`, dan `/admin`. `/chat` adalah pengalaman utama; `/admin` memuat **lima modul operasional** (tanpa halaman Overview/chart terpisah).
+- Sepuluh tabel inti ditambah `academic_master` dan relasinya mengikuti [database-schema.md](database-schema.md); endpoint mengikuti [api.md](api.md).
+- Lima route UI: `/`, `/login`, `/chat`, `/profile`, dan `/admin`. `/chat` adalah pengalaman utama; `/admin` memuat empat tab operasional.
 - Dua Approval Gate: HITL #1 untuk kurasi lomba sebelum publikasi/broadcast, HITL #2 untuk konfirmasi perubahan profil/privasi melalui chat dan `agent_pending_actions`.
 - Privasi mahasiswa **Private-by-default** (`open_to_discovery = false`, `show_whatsapp_to_public = false`). Guest hanya menerima proyeksi publik sangat terbatas dan tidak memiliki session server.
 

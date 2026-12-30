@@ -1,7 +1,5 @@
 # API Internal CampusGrow-in
 
-> Untuk kontrak serah-terima backend lengkap (termasuk integrasi `services/engine`, status cookie `playwright`, registrasi stakeholder, dan mapping perbedaan field frontend), lihat [`docs/backend-contract.md`](backend-contract.md).
-
 API ini melayani `apps/web` dan worker internal. MVP memakai master data akademik seed dummy, bukan API SIAKAD eksternal. `/chat` mendukung guest terbatas dan role login. UI memakai lima route kanonis; klik kartu membuka detail sesuai izin.
 
 ## Konvensi
@@ -116,4 +114,4 @@ Contoh response:
 
 Admin melihat `ai_confidence` serta `eligibility_quote` pada draft; aturan threshold dan confidence-gate mengikuti [crawler-dan-wa.md](crawler-dan-wa.md). Penerbitan memasukkan kompetisi ke `whatsapp_broadcasts`, sementara `WA_REQUIRE_APPROVAL=true` menahan pengiriman sampai persetujuan yang dibutuhkan. Worker dan API berbagi database; ekstraksi Quick-Paste memanggil modul engine secara langsung, tanpa broker.
 
-Schema terkait ada di [database-schema.md](database-schema.md), routing crawler dan state machine broadcast ada di [crawler-dan-wa.md](crawler-dan-wa.md), dan acuan deployment MVP (AWS EC2 `t3.small` + Supabase + scheduler *sleep-by-default*) ada di [deployment.md](deployment.md).
+Schema terkait ada di [database-schema.md](database-schema.md), sedangkan routing crawler dan state machine broadcast ada di [crawler-dan-wa.md](crawler-dan-wa.md).

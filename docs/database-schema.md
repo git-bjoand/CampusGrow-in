@@ -1,6 +1,6 @@
 # Schema Database CampusGrow-in
 
-Database tunggal PostgreSQL dengan ekstensi pgvector dan 12 tabel inti (migrasi `001` & `002`), ditambah rancangan 4 tabel operasional migrasi `003` (`crawler_schedulers`, `crawl_jobs`, `system_settings`, `llm_usage_logs`) di Bagian 3 di bawah. Bagian 1 mendokumentasikan schema saat ini sesuai `db/migrations/001_init_v1.sql` dan `db/migrations/002_add_playwright_adapter.sql` (`'playwright'` pada `crawl_sources.adapter_type`, dengan seed default di `db/seeds/002_seed_default_job_sources.sql`). Tabel `academic_master` menyimpan identitas akademik dan email kampus untuk validasi klaim akun sebelum `users` dibuat; profil mahasiswa/dosen menaut ke record master via `claimed_by_user_id`. Guest tetap stateless dan tidak masuk `chat_sessions`. Vektor memakai dimensi 768 yang harus sama dengan `EMBEDDING_DIM`. Kolom array `interests`, `skills`, `tags`, dan `expertise` sengaja berupa `text[]`; entitas program studi dan sumber crawler dinormalisasi.
+Database tunggal PostgreSQL dengan ekstensi pgvector dan 12 tabel, termasuk `chat_sessions` untuk riwayat pengguna terautentikasi. Bagian SQL ini mendokumentasikan schema saat ini sesuai `db/migrations/001_init_v1.sql`. Tabel `academic_master` menyimpan identitas akademik dan email kampus untuk validasi klaim akun sebelum `users` dibuat; profil mahasiswa/dosen menaut ke record master via `claimed_by_user_id`. Guest tetap stateless dan tidak masuk `chat_sessions`. Vektor memakai dimensi 768 yang harus sama dengan `EMBEDDING_DIM`. Kolom array `interests`, `skills`, `tags`, dan `expertise` sengaja berupa `text[]`; entitas program studi dan sumber crawler dinormalisasi.
 
 ## Bagian 1 — Schema Inti (MVP)
 
@@ -77,7 +77,7 @@ CREATE TABLE crawl_sources (
   slug text UNIQUE NOT NULL,
   name text NOT NULL,
   target_type text NOT NULL CHECK (target_type IN ('job','competition')),
-  adapter_type text NOT NULL CHECK (adapter_type IN ('search_api','json_api','rss','html_scraper','playwright','manual')),
+  adapter_type text NOT NULL CHECK (adapter_type IN ('search_api','json_api','rss','html_scraper','manual')),
   base_url text,
   is_enabled boolean NOT NULL DEFAULT true,
   last_run_at timestamptz,
@@ -335,75 +335,4 @@ BEGIN
   END IF;
 END $$;
 ROLLBACK;
-```
-
-## Bagian 3 — Rancangan Migrasi `003` (Scheduler, Pengaturan Admin & Pemakaian Token)
-
-Acuan skema untuk implementasi `db/migrations/003_add_admin_ops.sql` agar backend dan engine tidak perlu menebak nama kolom:
-
-```sql
-CREATE TABLE crawler_schedulers (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  name text NOT NULL,
-  target_type text NOT NULL CHECK (target_type IN ('job','competition')),
-  source_slug text REFERENCES crawl_sources(slug) ON DELETE SET NULL,
-  keywords text[] NOT NULL DEFAULT '{}',
-  limit_per_source integer NOT NULL DEFAULT 10 CHECK (limit_per_source BETWEEN 1 AND 100),
-  interval_minutes integer NOT NULL DEFAULT 360 CHECK (interval_minutes >= 15),
-  is_enabled boolean NOT NULL DEFAULT false,
-  next_run_at timestamptz,
-  last_run_at timestamptz,
-  created_by uuid REFERENCES users(id) ON DELETE SET NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
-);
-
-CREATE TABLE crawl_jobs (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  scheduler_id uuid REFERENCES crawler_schedulers(id) ON DELETE SET NULL,
-  name text NOT NULL,
-  target_type text NOT NULL CHECK (target_type IN ('job','competition')),
-  source_slug text REFERENCES crawl_sources(slug) ON DELETE SET NULL,
-  keywords text[] NOT NULL DEFAULT '{}',
-  limit_per_source integer NOT NULL DEFAULT 10,
-  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','running','completed','failed','cancelled')),
-  cancel_requested boolean NOT NULL DEFAULT false,
-  progress_done integer NOT NULL DEFAULT 0,
-  progress_total integer NOT NULL DEFAULT 0,
-  summary_json jsonb NOT NULL DEFAULT '{}'::jsonb,
-  error_message text,
-  triggered_by uuid REFERENCES users(id) ON DELETE SET NULL,
-  started_at timestamptz,
-  finished_at timestamptz,
-  created_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX idx_crawl_jobs_status_created ON crawl_jobs(status, created_at);
-
-CREATE TABLE system_settings (
-  id smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-  llm_base_url text,
-  llm_model text,
-  llm_api_key_encrypted text,
-  llm_api_key_hint text,
-  llm_timeout_seconds integer CHECK (llm_timeout_seconds BETWEEN 5 AND 180),
-  auto_publish_threshold numeric(3,2) CHECK (auto_publish_threshold BETWEEN 0.50 AND 1.00),
-  wa_require_approval boolean,
-  wa_delivery_mode text CHECK (wa_delivery_mode IN ('manual','bot')),
-  crawler_max_items_per_run integer CHECK (crawler_max_items_per_run BETWEEN 1 AND 100),
-  updated_by uuid REFERENCES users(id) ON DELETE SET NULL,
-  updated_at timestamptz NOT NULL DEFAULT now()
-);
-
-CREATE TABLE llm_usage_logs (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  feature text NOT NULL CHECK (feature IN ('chat','crawler_competition','crawler_job','embedding','test')),
-  model text NOT NULL,
-  prompt_tokens integer NOT NULL DEFAULT 0,
-  completion_tokens integer NOT NULL DEFAULT 0,
-  total_tokens integer NOT NULL DEFAULT 0,
-  status text NOT NULL CHECK (status IN ('ok','error')),
-  error_message text,
-  created_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX idx_llm_usage_logs_created ON llm_usage_logs(created_at DESC);
 ```
