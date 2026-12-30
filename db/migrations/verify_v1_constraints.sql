@@ -33,10 +33,12 @@ BEGIN
     RAISE EXCEPTION 'chat_sessions menerima messages non-array';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
-  INSERT INTO agent_pending_actions (user_id,action_type,proposed_payload,summary,status,resolved_at)
-  VALUES (a,'update_profile','{}','Uji','approved',NULL);
-  RAISE EXCEPTION 'Action resolved tanpa resolved_at lolos';
+  BEGIN
+    INSERT INTO agent_pending_actions (user_id,action_type,proposed_payload,summary,status,resolved_at)
+    VALUES (a,'update_profile','{}','Uji','approved',NULL);
+    RAISE EXCEPTION 'Action resolved tanpa resolved_at lolos';
   EXCEPTION WHEN check_violation THEN NULL;
+  END;
   INSERT INTO chat_sessions (user_id) VALUES (a);
   DELETE FROM users WHERE id = a;
   IF EXISTS (SELECT 1 FROM chat_sessions WHERE user_id = a) THEN

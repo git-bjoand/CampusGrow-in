@@ -48,12 +48,12 @@ flowchart TB
 
 ## 3. Teknologi (Tech Stack)
 
-- **Monorepo `uv` workspace**: root `pyproject.toml` memasukkan `apps/api` dan `services/engine`; `db/migrations/` dan `db/seeds/` menyediakan SQL awal. `apps/web` belum tersedia.
-- **Database**: PostgreSQL 16 + `pgvector`; pencarian teks PostgreSQL dapat menjadi baseline, dan pencarian hybrid memakai vector saat embedding diaktifkan.
-- **Engine**: skeleton package Python 3.12 di `services/engine` untuk pengembangan crawler/worker; fitur penuh belum tersedia.
-- **API**: skeleton FastAPI di `apps/api`, bergantung pada package engine workspace; kontrak dan fitur produk belum diimplementasikan penuh.
-- **Web**: `apps/web` belum dibangun. Next.js/React merupakan arah rancangan, bukan implementasi yang tersedia saat ini.
-- **LLM dan integrasi**: adapter dapat dikonfigurasi; key/API eksternal tidak dianggap tersedia secara default.
+- **Monorepo `uv` workspace**: root `pyproject.toml` memasukkan `apps/api` dan `services/engine`; `db/migrations/` dan `db/seeds/` menyediakan SQL (`001` & `002`); `apps/web` berisi UI Next.js 16 + shadcn/ui (saat ini default `mock` mode).
+- **Database & Storage**: PostgreSQL 16 + `pgvector` (target produksi MVP: **Supabase Free Tier** + Supabase Storage untuk file sertifikat/CV/poster).
+- **Engine**: pipeline crawler Python 3.12 di `services/engine/src/campusgrow_engine/crawler/` (adapters, Playwright fetcher, cookie store, extractor + embedding, confidence gate).
+- **API**: skeleton FastAPI di `apps/api`, bergantung pada package engine workspace; endpoint penuh sesuai [`docs/backend-contract.md`](docs/backend-contract.md) masih perlu dibangun.
+- **Web**: `apps/web` sudah dibangun dengan Next.js 16 + shadcn/ui untuk seluruh route utama; integrasi ke API `live` menunggu selesainya `apps/api`.
+- **LLM dan integrasi**: adapter dapat dikonfigurasi lewat `.env` (API eksternal, tidak self-host di VPS kecil).
 
 ## 4. Prasyarat Sistem (System Prerequisites)
 
@@ -96,7 +96,7 @@ Atur `DATABASE_URL` di `.env`. File migrasi SQL ada di `db/migrations/` dan seed
 uv sync --all-packages
 ```
 
-Perintah sync memasang dependency workspace, bukan menjalankan platform lengkap. `apps/api` berisi skeleton FastAPI dan `services/engine` package awal; implementasi fitur penuh dan verifikasi integrasi masih diperlukan. `apps/web` belum ada. Lokasi tanggung jawab: `apps/web` untuk UI yang akan dibangun, `apps/api` untuk auth/API, `services/engine` untuk crawler/worker, serta `db/migrations/` dan `db/seeds/` untuk SQL.
+Perintah sync memasang dependency workspace, bukan menjalankan platform lengkap. `apps/api` berisi skeleton FastAPI, `services/engine` berisi pipeline crawler awal, dan `apps/web` berisi UI Next.js 16 (mode `mock` secara default). Untuk spesifikasi server MVP (AWS EC2 `t3.small` + Supabase + Caddy), lihat [docs/deployment.md](docs/deployment.md).
 
 ## 7. Contoh Penggunaan (Usage Example)
 
@@ -143,13 +143,13 @@ Pengembangan dokumentasi dan rancangan ini menggunakan bantuan AI. Hasilnya perl
 ```text
 CampusGrow-in/
 ├── apps/
-│   ├── web/                 # UI web, belum tersedia
+│   ├── web/                 # UI Next.js 16 + shadcn/ui (default mock mode)
 │   └── api/                 # Skeleton awal FastAPI, fitur penuh belum dibangun
 ├── services/
-│   └── engine/              # Skeleton package Python awal, fitur crawler/worker belum penuh
+│   └── engine/              # Pipeline crawler Python 3.12 + Playwright + tests
 ├── db/
-│   ├── migrations/          # Migrasi PostgreSQL + pgvector
-│   └── seeds/               # Data prodi, akun, mahasiswa, dosen, dan sumber sintetis
+│   ├── migrations/          # Migrasi PostgreSQL + pgvector (001 & 002)
+│   └── seeds/               # Data dummy & default job sources (001 & 002)
 ├── docs/
 │   ├── README.md
 │   ├── blueprint.md
@@ -158,8 +158,10 @@ CampusGrow-in/
 │   ├── database-schema.md
 │   ├── crawler-dan-wa.md
 │   ├── api.md
+│   ├── backend-contract.md
 │   ├── ui-dan-halaman.md
-│   └── struktur-proyek.md
+│   ├── struktur-proyek.md
+│   └── deployment.md
 ├── .env.example
 ├── pyproject.toml           # Root uv workspace (apps/api, services/engine)
 └── README.md
@@ -176,5 +178,7 @@ CampusGrow-in/
 | [Database schema](docs/database-schema.md) | Tabel, constraint, field, dan seed sintetis. |
 | [Crawler dan WhatsApp](docs/crawler-dan-wa.md) | Sumber, ekstraksi, confidence, dan state broadcast. |
 | [API](docs/api.md) | Kontrak API internal dan batas integrasi kampus. |
+| [Backend contract](docs/backend-contract.md) | Kontrak serah-terima lengkap `apps/api` ↔ `services/engine` ↔ `apps/web`. |
 | [UI dan halaman](docs/ui-dan-halaman.md) | Rancangan halaman serta alur antarmuka. |
 | [Struktur proyek](docs/struktur-proyek.md) | Tanggung jawab folder dan komponen. |
+| [Deployment](docs/deployment.md) | Spek MVP AWS EC2 `t3.small`, Supabase, Caddy, dan scheduler *sleep-by-default*. |

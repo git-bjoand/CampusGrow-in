@@ -8,9 +8,9 @@ Lima route kanonis: `/`, `/login`, `/chat`, `/profile`, `/admin`. Prototype inte
 
 Landing menampilkan manfaat produk dengan bahasa Indonesia natural dan CTA menuju `/login`. Desktop memakai hero browser mockup live AI Chat serta bento visual 2×2 untuk Sertifikat, Dosen & Publikasi, WhatsApp Resmi, dan Privasi. Mobile berukuran `390×hug`, disusun native mobile-first: hero rata kiri, CTA bertumpuk 44px, phone chat preview card, tiga visual bento cards bertumpuk, forest CTA card, dan footer. Tidak menampilkan detail operasional internal.
 
-### `/login`
+### `/login` & `/register`
 
-Route autentikasi tetap `/login`; tidak ada route `/register` terpisah. Tab `Masuk | Aktivasi & Daftar` tampil pada `login-desktop`, `login-mobile`, `register-desktop`, dan `register-mobile`. Aktivasi menyediakan switch `Mahasiswa / Dosen`, dengan email kampus dan NIM/NIDN/NIP sesuai `POST /api/v1/auth/claim`. `Mitra Eksternal` mengajukan akun yang aktif setelah disetujui Admin CDC. Form menampilkan validasi dan feedback hasil.
+Route autentikasi utama adalah `/login`, dengan `/register` tersedia sebagai layar terhubung untuk tab `Aktivasi & Daftar` (`login-desktop`, `login-mobile`, `register-desktop`, `register-mobile`). Aktivasi menyediakan switch `Mahasiswa / Dosen`, dengan email kampus, NIM/NIDN/NIP, dan password **minimal 8 karakter** sesuai `POST /api/v1/auth/claim`. `Mitra Eksternal` mengajukan akun via `POST /api/v1/auth/register-stakeholder` (password minimal 8 karakter) yang aktif setelah disetujui Admin CDC. Form menampilkan validasi dan feedback hasil.
 
 ## Halaman pengguna
 
@@ -28,11 +28,11 @@ Profil dosen di `profile-lecturer-desktop` dan `profile-lecturer-mobile` memuat 
 
 Panel admin memakai pola SirKom: sidebar `260px` dengan indikator kiri aktif `3px`, topbar `64px` dengan breadcrumb dan `Toggle/Theme` in-flow, `PageHeader`, `SectionCard` dengan shadow halus, serta `SegmentedFilter`. Lima modul operasional, tanpa Overview atau charts. Cakupan terinspirasi operasional inti `aitf-platform`.
 
-1. `Lomba & Approval` (`admin-desktop`, `admin-mobile`): antrean, detail, verifikasi, aksi review dengan konfirmasi.
-2. `Broadcast WA` (`admin-wa-desktop`, `admin-wa-mobile`): antrean dan status pengiriman.
-3. `Job Crawler & Log` (`admin-crawler-desktop`, `admin-crawler-mobile`): job, status, aksi Cancel/Re-run, log audit `crawl_seen_urls`.
-4. `Loker & Akses Mitra` (`admin-access-desktop`, `admin-access-mobile`): tinjau loker, kelola akses mitra, dan kelola `academic_master`.
-5. `Pengaturan Sistem` (`admin-settings-desktop`, `admin-settings-mobile`): endpoint LLM/model/API key, Tes Koneksi, ambang auto-publish, approval/mode WA, batas crawler, `Reset ke .env`.
+1. `Lomba & Approval` (`admin-desktop`, `admin-mobile`): antrean, detail, Quick-Paste URL/caption IG, verifikasi, aksi review dengan konfirmasi.
+2. `Broadcast WA` (`admin-wa-desktop`, `admin-wa-mobile`): antrean, `Mark Sent`, `Retry`, dan status pengiriman.
+3. `Job Crawler & Log` (`admin-crawler-desktop`, `admin-crawler-mobile`): kelola sumber portal (`crawl_sources` + indikator `cookie_configured`), jadwal otomatis *sleep-by-default* (toggle aktif/sleep), buat job manual (loker/lomba), daftar job dengan progress & aksi `Cancel` / `Re-run`, serta log audit `crawl_seen_urls`.
+4. `Loker & Akses Mitra` (`admin-access-desktop`, `admin-access-mobile`): tinjau/arsip/pulihkan loker dan kelola akses mitra (`Approve`, `Nonaktifkan`, `Tolak`). *(Catatan MVP: `academic_master` memakai data seed dummy, tidak ada CRUD admin di MVP.)*
+5. `Pengaturan Sistem` (`admin-settings-desktop`, `admin-settings-mobile`): endpoint LLM/model/API key (*write-only*, terenkripsi di DB)/timeout, `Tes Koneksi`, ambang auto-publish, approval/mode WA, batas crawler, `Reset ke .env`, serta **kartu ringkas Pemakaian Token LLM** (total hari ini, bulan ini, dan error API terakhir — tanpa chart berat).
 
 Drawer navigasi mobile memakai `admin-sidebar-mobile` dan `Shell/MobileTopbar` setinggi `56px` dengan menu dan `Toggle/ThemeIcon`.
 
