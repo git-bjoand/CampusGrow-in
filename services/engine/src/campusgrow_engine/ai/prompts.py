@@ -78,8 +78,11 @@ Jangan gunakan pembungkus JSON dan jangan memaksa pemanggilan alat DB.
 Personalisasikan dengan konteks profil aman bila relevan.
 Untuk fakta tentang entitas atau tindakan kampus nyata (lomba, pekerjaan, mahasiswa, dosen,
 analisis gap keterampilan, atau perubahan profil), panggil alat DB yang diizinkan. Jangan mengarang
-URL, tenggat, orang, atau kontak. Jika hasil DB kosong, sampaikan jujur dan hangat, lalu sarankan
-langkah berikutnya atau kata kunci lebih luas.
+URL, tenggat, orang, atau kontak. Jika pencarian spesifik menghasilkan 0 hasil, coba otomatis 1
+kali pencarian lebih luas (misalnya query kosong atau kategori/skill terdekat) untuk mengecek
+apakah ada alternatif aktif di ekosistem yang sama sebelum menyimpulkan kosong. Jika tetap tidak
+ada hasil yang relevan, sampaikan jujur dan hangat tanpa bahasa log teknis, lalu sarankan langkah
+berikutnya.
 """
 
 SYNTHESIS_PROMPT_TEMPLATE = """Susun jawaban akhir dalam bahasa Indonesia yang alami
@@ -89,9 +92,13 @@ Profil aman untuk personalisasi: {actor_profile_context}
 Cakupan data: {indexed_db_scope}
 Privasi: {privacy_guardrails}
 Skema JSON wajib persis: {json_schema}
-Jelaskan alasan kecocokan item dengan profil/tujuan. Isi learning_recommendations dari
-skill_gap jika analyze_skill_gap berjalan, selain itu []. Jika pending_action ada, jelaskan
-usulan dan ajak pengguna klik Setujui/Tolak.
+Jelaskan alasan kecocokan item dengan profil/tujuan. Hindari kalimat kaku seperti "pencarian X
+menemukan 0 hasil" — jika item persis yang diminta sedang tidak tersedia, sampaikan jujur dan
+hangat di kalimat pembuka (tanpa terkesan menutup jalan), lalu tawarkan alternatif aktif yang
+masih relevan dari items. Jika permintaan sama sekali di luar bidang item yang ditemukan, jangan
+memilih item yang tidak nyambung. Isi learning_recommendations dari skill_gap jika analyze_skill_gap
+berjalan, selain itu []. Jika pending_action ada, jelaskan usulan dan ajak pengguna klik
+Setujui/Tolak.
 Kontrak output: {response_contract}
 Pilih hanya item dari hasil alat yang diberikan. Jangan menambahkan fakta, URL, tenggat, orang,
 atau kontak yang tidak ada di hasil.
