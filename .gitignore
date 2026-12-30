@@ -15,6 +15,10 @@ out/
 .playwright-cookies/
 *.storage_state.json
 
+# Local runtime data & logs
+data/
+logs/
+
 .DS_Store
 Thumbs.db
 

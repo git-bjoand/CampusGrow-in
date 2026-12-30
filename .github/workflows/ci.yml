@@ -70,5 +70,7 @@ jobs:
       - name: Apply migrations, seed, and verify constraints
         run: |
           PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f db/migrations/001_init_v1.sql
+          PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f db/migrations/002_add_playwright_adapter.sql
           PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f db/seeds/001_seed_v1_dummy.sql
+          PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f db/seeds/002_seed_default_job_sources.sql
           PGPASSWORD=campusgrow psql -h 127.0.0.1 -U campusgrow -d campusgrow -v ON_ERROR_STOP=1 -f db/migrations/verify_v1_constraints.sql
