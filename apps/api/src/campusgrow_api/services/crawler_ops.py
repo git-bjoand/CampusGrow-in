@@ -710,6 +710,16 @@ def _parse_summary_stdout(stdout_text: str) -> dict[str, Any] | None:
         return None
 
 
+def _build_partial_error_message(summary: dict[str, Any]) -> str | None:
+    failed_items = summary.get("failed_items")
+    if isinstance(failed_items, list) and failed_items:
+        return f"{len(failed_items)} item gagal diproses (lihat summary_json.failed_items)"
+    errors = summary.get("errors")
+    if isinstance(errors, list) and errors:
+        return "; ".join(str(e) for e in errors[:3])
+    return None
+
+
 class CrawlerWorker:
     """Sleep-by-default DB polling scheduler running at most one isolated crawler subprocess."""
 
@@ -842,7 +852,7 @@ class CrawlerWorker:
                 job_id,
                 status="completed",
                 summary_json=summary,
-                error_message=None,
+                error_message=_build_partial_error_message(summary),
             )
         else:
             err = (
