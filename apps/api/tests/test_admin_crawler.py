@@ -301,3 +301,32 @@ def test_cancel_completed_job_returns_409(
     resp = client.post(f"/api/v1/admin/crawler/jobs/{jid}/cancel")
     assert resp.status_code == 409
     assert resp.json()["error"]["code"] == "JOB_NOT_CANCELLABLE"
+
+
+def test_crawler_partial_error_message_and_failed_items() -> None:
+    from campusgrow_engine.crawler.schemas import CrawlFailureItem
+
+    summary = CrawlRunSummary(
+        failed_items=[
+            CrawlFailureItem(
+                source="ddg-lomba-free",
+                url="https://example.test/lomba",
+                stage="fetch",
+                reason="timeout",
+            )
+        ]
+    )
+    dumped = summary.model_dump()
+    assert dumped["failed_items"] == [
+        {
+            "source": "ddg-lomba-free",
+            "url": "https://example.test/lomba",
+            "stage": "fetch",
+            "reason": "timeout",
+        }
+    ]
+    assert crawler_ops._build_partial_error_message(dumped) == (
+        "1 item gagal diproses (lihat summary_json.failed_items)"
+    )
+    assert crawler_ops._build_partial_error_message({"errors": ["e1", "e2"]}) == "e1; e2"
+    assert crawler_ops._build_partial_error_message({"errors": [], "failed_items": []}) is None

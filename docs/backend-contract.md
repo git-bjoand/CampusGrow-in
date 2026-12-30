@@ -98,6 +98,11 @@ Dokumen ini adalah acuan serah-terima tunggal bagi pengembang backend `apps/api`
 }
 ```
 
+**Enhancement Opsional (Post-MVP) — Import Proyek dari GitHub (`GET /api/v1/profile/github-repos?username=...`):**
+- Memanggil GitHub Public REST API (`GET https://api.github.com/users/{username}/repos?type=owner&sort=pushed&per_page=15`, filter `fork=false`, tanpa OAuth, `GITHUB_TOKEN` opsional untuk menaikkan rate limit).
+- Tanpa perubahan skema database: hasil repo dipetakan langsung ke format `profile_items` (`type: "project"`, `title: name`, `organization: "GitHub (@login)"`, `period`, `description` berisi ringkasan + `language` + `topics`, `project_url: html_url`) dan bonus `suggested_skills` dari `language`/`topics`.
+- User wajib memilih manual 1–5 repo terbaik (tidak boleh *auto-dump* semua repo ke profil). Form manual + upload PDF/gambar tetap menjadi jalur utama bagi semua jurusan.
+
 ---
 
 ### 3.3 Detail Peluang & Chat Agentic
@@ -160,6 +165,11 @@ Dokumen ini adalah acuan serah-terima tunggal bagi pengembang backend `apps/api`
 | `POST` | `/api/v1/admin/crawler/jobs/:id/cancel` | - | `200 { "item": CrawlJobRecord }`. Jika `pending` langsung `cancelled`; jika `running` set `cancel_requested=true` agar subprocess menutup Playwright & berhenti bersih. |
 | `POST` | `/api/v1/admin/crawler/jobs/:id/rerun` | - | `201 { "item": CrawlJobRecord }`. Membuat job `pending` baru dengan parameter sama seperti job `:id`. |
 | `GET` | `/api/v1/admin/crawler/seen-urls` | `?decision=all\|needs_review\|rejected&q=...&limit=50` | `200 { "items": CrawlSeenUrlRecord[] }` untuk panel Log Audit di tab `Job Crawler & Log`. |
+
+**Catatan Audit Error Crawler (3 Lapis, tanpa tabel tambahan):**
+1. **Per-job (`crawl_jobs`):** `summary_json.failed_items` berisi daftar `[{ "source", "url", "stage": "discover|fetch|extract", "reason" }]`, `summary_json.errors` menyimpan pesan error mentah, dan `crawl_jobs.error_message` langsung menandai bila terjadi kegagalan parsial (meski `status = "completed"`).
+2. **Per-URL (`crawl_seen_urls`):** melalui `GET /api/v1/admin/crawler/seen-urls?decision=fetch_failed|rejected|needs_review` — mencatat `canonical_url`, `decision`, `rejection_reason`, dan `checked_at`.
+3. **Per-source (`crawl_sources`):** melalui `GET /api/v1/admin/sources` — menampilkan `last_status` (`ok | partial_error | failed`) dan `last_error`.
 | `GET` | `/api/v1/admin/broadcasts` | `?status=queued\|sending\|sent\|failed\|skipped` | `200 { "items": BroadcastRecord[] }` |
 | `POST` | `/api/v1/admin/broadcasts/:id/mark-sent` | - | `200 { "item": BroadcastRecord }` (`status='sent'`, `sent_at=now()`, `sent_by=admin.id`). |
 | `POST` | `/api/v1/admin/broadcasts/:id/retry` | - | `200 { "item": BroadcastRecord }` (kembalikan `failed` → `queued` setelah cek duplikasi). |

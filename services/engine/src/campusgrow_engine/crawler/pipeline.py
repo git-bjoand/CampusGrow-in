@@ -19,6 +19,7 @@ from campusgrow_engine.crawler.playwright_fetcher import PlaywrightFetcher, is_i
 from campusgrow_engine.crawler.repository import CrawlerRepository
 from campusgrow_engine.crawler.schemas import (
     CompetitionExtraction,
+    CrawlFailureItem,
     CrawlRunSummary,
     CrawlSourceConfig,
     DiscoveredCandidate,
@@ -50,7 +51,16 @@ def _process_job_candidate(
     else:
         doc = fetcher.fetch(cand.canonical_url)
         if not doc.ok:
+            reason = doc.blocked_reason or doc.error or "empty_content"
             summary.fetch_failed += 1
+            summary.failed_items.append(
+                CrawlFailureItem(
+                    source=cand.source_slug,
+                    url=cand.canonical_url,
+                    stage="fetch",
+                    reason=reason,
+                )
+            )
             repo.upsert_seen_url(
                 url_hash=cand.url_hash,
                 canonical_url=cand.canonical_url,
@@ -58,7 +68,7 @@ def _process_job_candidate(
                 target_type="job",
                 search_keyword=cand.discovered_keyword,
                 decision="fetch_failed",
-                rejection_reason=doc.blocked_reason or doc.error or "empty_content",
+                rejection_reason=reason,
             )
             return
         job = extractor.extract_job_from_document(doc, cand.platform_origin)
@@ -196,7 +206,16 @@ def _process_competition_candidate(
     else:
         doc = fetcher.fetch(cand.canonical_url)
         if not doc.ok:
+            reason = doc.blocked_reason or doc.error or "empty_content"
             summary.fetch_failed += 1
+            summary.failed_items.append(
+                CrawlFailureItem(
+                    source=cand.source_slug,
+                    url=cand.canonical_url,
+                    stage="fetch",
+                    reason=reason,
+                )
+            )
             repo.upsert_seen_url(
                 url_hash=cand.url_hash,
                 canonical_url=cand.canonical_url,
@@ -204,7 +223,7 @@ def _process_competition_candidate(
                 target_type="competition",
                 search_keyword=cand.discovered_keyword,
                 decision="fetch_failed",
-                rejection_reason=doc.blocked_reason or doc.error or "empty_content",
+                rejection_reason=reason,
             )
             return
 
@@ -292,6 +311,14 @@ def _run_source(
         err = f"{source.slug}: discovery gagal: {exc}"
         logger.error(err)
         summary.errors.append(err)
+        summary.failed_items.append(
+            CrawlFailureItem(
+                source=source.slug,
+                url=source.base_url or source.slug,
+                stage="discover",
+                reason=str(exc),
+            )
+        )
         with transaction(pool) as conn:
             CrawlerRepository(conn).update_source_status(source.id, status="failed", error=str(exc))
         return
@@ -330,6 +357,14 @@ def _run_source(
             err = f"{source.slug} ({cand.canonical_url}): {exc}"
             logger.exception("Gagal memproses kandidat {}", cand.canonical_url)
             summary.errors.append(err)
+            summary.failed_items.append(
+                CrawlFailureItem(
+                    source=source.slug,
+                    url=cand.canonical_url,
+                    stage="extract",
+                    reason=str(exc),
+                )
+            )
 
     with transaction(pool) as conn:
         CrawlerRepository(conn).update_source_status(

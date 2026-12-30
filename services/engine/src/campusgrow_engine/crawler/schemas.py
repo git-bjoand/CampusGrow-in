@@ -119,6 +119,13 @@ class GateDecision(BaseModel):
     queue_wa_broadcast: bool = False
 
 
+class CrawlFailureItem(BaseModel):
+    source: str
+    url: str
+    stage: Literal["discover", "fetch", "extract"]
+    reason: str
+
+
 class CrawlRunSummary(BaseModel):
     sources_processed: int = 0
     discovered: int = 0
@@ -130,3 +137,4 @@ class CrawlRunSummary(BaseModel):
     competitions_rejected: int = 0
     wa_queued: int = 0
     errors: list[str] = Field(default_factory=list)
+    failed_items: list[CrawlFailureItem] = Field(default_factory=list)
