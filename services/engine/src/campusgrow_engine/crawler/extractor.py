@@ -195,6 +195,7 @@ class OpportunityExtractor:
             resp = client.embeddings.create(
                 model=settings.embedding_model or "",
                 input=text[:4000],
+                dimensions=settings.embedding_dim,
             )
             vec = resp.data[0].embedding
             if len(vec) != settings.embedding_dim:

@@ -216,7 +216,10 @@ class CrawlerRepository:
               content = EXCLUDED.content,
               eligibility = COALESCE(EXCLUDED.eligibility, competitions.eligibility),
               eligibility_quote = COALESCE(EXCLUDED.eligibility_quote, competitions.eligibility_quote),
-              campus_eligible = EXCLUDED.campus_eligible,
+              campus_eligible = CASE
+                WHEN competitions.status = 'published' THEN true
+                ELSE EXCLUDED.campus_eligible
+              END,
               ai_confidence = EXCLUDED.ai_confidence,
               poster_url = COALESCE(EXCLUDED.poster_url, competitions.poster_url),
               guidebook_url = COALESCE(EXCLUDED.guidebook_url, competitions.guidebook_url),
