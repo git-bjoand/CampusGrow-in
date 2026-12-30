@@ -146,6 +146,8 @@ Dokumen ini adalah acuan serah-terima tunggal bagi pengembang backend `apps/api`
 | `POST` | `/api/v1/admin/crawler/run` | `{ "target": "all\|job\|competition", "source": "string \| null", "limit": 10, "keywords": ["string"]? }` | `200 CrawlRunSummary` (memanggil `campusgrow_engine.crawler.pipeline.run_crawler`). Jika lock sibuk (`crawler_lock_busy`), kembalikan `409 CRAWLER_BUSY`. |
 | `GET` | `/api/v1/admin/sources` | - | `200 { "items": CrawlSourceAdminRecord[] }` *(hanya boolean `cookie_configured`, **jangan pernah** kirim isi cookie).* |
 | `PATCH` | `/api/v1/admin/sources/:id` | `{ "is_enabled"?: bool, "base_url"?: "string" }` | `200 { "item": CrawlSourceAdminRecord }`. Mengaktifkan/menonaktifkan sumber (termasuk `linkedin`, `jobstreet`, `wellfound`, `remotive`, `ddg-lomba-free`). |
+| `GET/POST/PUT/DELETE` | `/api/v1/admin/crawler/schedulers` *(planned)* | Jadwal crawl (`is_enabled`, interval/cron, `source_id`) | Pola *sleep-by-default* berbasis DB (`FOR UPDATE SKIP LOCKED`, tanpa Redis) agar Playwright hanya berjalan saat jatuh tempo. |
+| `GET` | `/api/v1/admin/crawler/jobs` *(planned)* | `?status=pending\|running\|completed\|failed\|cancelled` | Riwayat & antrean job crawler yang dijalankan 1 subprocess pada satu waktu. |
 | `GET` | `/api/v1/admin/broadcasts` | `?status=queued\|sending\|sent\|failed\|skipped` | `200 { "items": BroadcastRecord[] }` |
 | `POST` | `/api/v1/admin/broadcasts/:id/mark-sent` | - | `200 { "item": BroadcastRecord }` (`status='sent'`, `sent_at=now()`, `sent_by=admin.id`). |
 | `POST` | `/api/v1/admin/broadcasts/:id/retry` | - | `200 { "item": BroadcastRecord }` (kembalikan `failed` → `queued` setelah cek duplikasi). |

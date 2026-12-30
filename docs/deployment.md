@@ -45,6 +45,7 @@ Kenapa Next.js **tidak** dipisah ke Vercel pada setup ini:
 | **Storage** | 30–40 GB EBS `gp3` | Cukup untuk image, Chromium, build, dan log. |
 | **Swap** | **4 GB (wajib)** | Penyangga saat build atau saat Playwright berjalan. |
 | **Database** | **Supabase (Free Tier)** | Menghemat ~400–600 MB RAM di EC2. |
+| **File Upload (Sertifikat/CV/Poster)** | **Supabase Storage (Free Tier 1 GB)** | Pengganti AWS S3 di MVP agar tetap 1 ekosistem tanpa IAM/bucket terpisah. |
 
 ### Catatan Pemilihan Instance AWS
 - `t3.medium` terkunci pada AWS Free Plan.
@@ -52,6 +53,9 @@ Kenapa Next.js **tidak** dipisah ke Vercel pada setup ini:
 - Hindari `t4g.small` (ARM64) jika tidak ingin kendala kompatibilitas binary Playwright/Chromium.
 - Hindari `m7i-flex.large` untuk nyala 24/7 agar kredit \$100 tidak cepat habis.
 - **Peringatan tagihan:** jika kredit \$100 habis dan EC2 masih aktif, AWS tetap dapat menagih metode pembayaran.
+- **Akses SSH (IPv4 & WARP):** pastikan rule Security Group port `22` memakai **IPv4** (`My IP` atau `0.0.0.0/0` — tetap aman karena autentikasi memakai file `.pem`). Bila memakai Cloudflare WARP, AWS kadang membuat rule IPv6 sehingga SSH IPv4 *timeout*. Alternatif tanpa peduli IP: gunakan **EC2 Instance Connect** di browser.
+- **Opsi Docker Compose:** jika deploy memakai container, di host Ubuntu cukup **Swap 4 GB + Docker Engine/Compose + Caddy** (Node, Python/`uv`, dan Playwright berjalan di dalam container; database tetap di Supabase).
+- **Simpan file `.pem` di `~/.ssh/`** pada Windows (bukan di `C:\Program Files\`), lalu kunci permission-nya dengan `icacls`.
 
 ---
 

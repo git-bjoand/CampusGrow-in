@@ -1,6 +1,6 @@
 # Schema Database CampusGrow-in
 
-Database tunggal PostgreSQL dengan ekstensi pgvector dan 12 tabel, termasuk `chat_sessions` untuk riwayat pengguna terautentikasi. Bagian SQL ini mendokumentasikan schema saat ini sesuai `db/migrations/001_init_v1.sql`. Tabel `academic_master` menyimpan identitas akademik dan email kampus untuk validasi klaim akun sebelum `users` dibuat; profil mahasiswa/dosen menaut ke record master via `claimed_by_user_id`. Guest tetap stateless dan tidak masuk `chat_sessions`. Vektor memakai dimensi 768 yang harus sama dengan `EMBEDDING_DIM`. Kolom array `interests`, `skills`, `tags`, dan `expertise` sengaja berupa `text[]`; entitas program studi dan sumber crawler dinormalisasi.
+Database tunggal PostgreSQL dengan ekstensi pgvector dan 12 tabel, termasuk `chat_sessions` untuk riwayat pengguna terautentikasi. Bagian SQL ini mendokumentasikan schema saat ini sesuai `db/migrations/001_init_v1.sql` dan pembaruan `db/migrations/002_add_playwright_adapter.sql` (menambah `'playwright'` ke `crawl_sources.adapter_type`, dengan seed default di `db/seeds/002_seed_default_job_sources.sql`). Tabel `crawl_jobs` direncanakan sebagai tambahan berikutnya untuk antrean/riwayat scheduler *sleep-by-default* (lihat [`docs/deployment.md`](deployment.md)). Tabel `academic_master` menyimpan identitas akademik dan email kampus untuk validasi klaim akun sebelum `users` dibuat; profil mahasiswa/dosen menaut ke record master via `claimed_by_user_id`. Guest tetap stateless dan tidak masuk `chat_sessions`. Vektor memakai dimensi 768 yang harus sama dengan `EMBEDDING_DIM`. Kolom array `interests`, `skills`, `tags`, dan `expertise` sengaja berupa `text[]`; entitas program studi dan sumber crawler dinormalisasi.
 
 ## Bagian 1 — Schema Inti (MVP)
 
@@ -77,7 +77,7 @@ CREATE TABLE crawl_sources (
   slug text UNIQUE NOT NULL,
   name text NOT NULL,
   target_type text NOT NULL CHECK (target_type IN ('job','competition')),
-  adapter_type text NOT NULL CHECK (adapter_type IN ('search_api','json_api','rss','html_scraper','manual')),
+  adapter_type text NOT NULL CHECK (adapter_type IN ('search_api','json_api','rss','html_scraper','playwright','manual')),
   base_url text,
   is_enabled boolean NOT NULL DEFAULT true,
   last_run_at timestamptz,
