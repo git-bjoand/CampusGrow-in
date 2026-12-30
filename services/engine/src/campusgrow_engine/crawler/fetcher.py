@@ -1,16 +1,16 @@
 from __future__ import annotations
 
-from io import BytesIO
 import json
 import time
+from io import BytesIO
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
-from bs4 import BeautifulSoup
 import httpx
+import trafilatura
+from bs4 import BeautifulSoup
 from loguru import logger
 from pypdf import PdfReader
-import trafilatura
 
 from campusgrow_engine.config import settings
 from campusgrow_engine.crawler.cleaner import clean_text

@@ -5,16 +5,15 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
-from bs4 import BeautifulSoup
 import feedparser
 import httpx
-from loguru import logger
 import yaml
+from bs4 import BeautifulSoup
+from loguru import logger
 
 from campusgrow_engine.config import settings
 from campusgrow_engine.crawler.schemas import CrawlSourceConfig, DiscoveredCandidate
 from campusgrow_engine.crawler.url_utils import canonicalize_url, hash_url, is_http_url
-
 
 _EXCLUDED_SOCIAL_DOMAINS = ("facebook.com", "fb.com", "tiktok.com")
 

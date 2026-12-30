@@ -1,7 +1,6 @@
 import json
 
 import httpx
-
 from campusgrow_engine.crawler.adapters import JsonApiAdapter, _is_excluded_social_url
 from campusgrow_engine.crawler.extractor import OpportunityExtractor
 from campusgrow_engine.crawler.fetcher import HttpFetcher

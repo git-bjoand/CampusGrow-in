@@ -26,7 +26,12 @@ from campusgrow_engine.crawler.schemas import (
     GateDecision,
     TargetType,
 )
-from campusgrow_engine.crawler.url_utils import canonicalize_url, hash_content, hash_url, is_http_url
+from campusgrow_engine.crawler.url_utils import (
+    canonicalize_url,
+    hash_content,
+    hash_url,
+    is_http_url,
+)
 from campusgrow_engine.db import open_pool, pg_try_advisory_lock, transaction
 
 _CRAWLER_ADVISORY_LOCK_KEY = 20260401
