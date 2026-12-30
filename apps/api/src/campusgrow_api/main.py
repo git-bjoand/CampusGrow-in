@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 
 from campusgrow_api.deps import ApiError, close_pool
 from campusgrow_api.routers.admin_crawler import router as admin_crawler_router
+from campusgrow_api.routers.chat import router as chat_router
 from campusgrow_api.services.crawler_ops import CrawlerWorker
 
 
@@ -37,6 +38,7 @@ async def api_error_handler(_request: object, exc: ApiError) -> JSONResponse:
 
 
 app.include_router(admin_crawler_router)
+app.include_router(chat_router)
 
 
 @app.get("/api/v1/health")
