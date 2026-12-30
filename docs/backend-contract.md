@@ -75,6 +75,7 @@ Dokumen ini adalah acuan serah-terima tunggal bagi pengembang backend `apps/api`
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/v1/profile` | `student`, `lecturer`, `stakeholder` | - | `200 { "role": "...", "profile": { ... } }` sesuai tabel role. |
 | `PATCH` | `/api/v1/profile` | `student`, `lecturer` | Field mandiri saja (field akademik seperti `nim`, `campus_staff_id`, `study_program_id`, `semester`, `academic_status` wajib ditolak `400 READONLY_FIELD` atau diabaikan eksplisit). | `200 { "role": "...", "profile": { ... } }`. |
+| `POST` | `/api/v1/profile/attachments` | `student`, `lecturer` | `multipart/form-data` berisi `file` (PDF/PNG/JPG, maks 5 MB). | `201 { "attachment_url": "https://...", "attachment_label": "sertifikat.pdf" }`. File diunggah ke **Supabase Storage** (bucket privat/publik sesuai konfigurasi; tanpa AWS S3 di MVP). Input URL manual di `profile_items` tetap didukung. |
 | `POST` | `/api/v1/agent-actions/:id/approve` | Pemilik `user_id` | - | `200 { "action": PendingAction, "profile": { ... } }`. Terapkan `proposed_payload` ke profil secara atomik, set `status='approved'`, `resolved_at=now()`. |
 | `POST` | `/api/v1/agent-actions/:id/reject` | Pemilik `user_id` | - | `200 { "action": PendingAction }`. Set `status='rejected'`, `resolved_at=now()`. Profil tidak berubah. |
 
@@ -105,7 +106,10 @@ Dokumen ini adalah acuan serah-terima tunggal bagi pengembang backend `apps/api`
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/v1/jobs/:id` | Login | - | `200 JobDetail` (hanya `status='published'`, atau semua status untuk `admin_cdc`). |
 | `GET` | `/api/v1/competitions/:id` | Login | - | `200 CompetitionDetail` (termasuk `eligibility`, `eligibility_quote`, `guidebook_url`, `registration_url`, `poster_url`). |
-| `POST` | `/api/v1/chat` | Publik (`guest`) atau Login | `{ "message": "string", "history": [{ "role": "user\|assistant", "content": "string" }] }` (`history` opsional, maks 6 item). | `200 ChatResponse` (lihat di bawah). |
+| `POST` | `/api/v1/chat` | Publik (`guest`) atau Login | `{ "message": "string", "session_id"?: "uuid", "history"?: [{ "role": "user\|assistant", "content": "string" }] }` (`history` untuk guest maks 6 item; `session_id` untuk user login agar lanjut di `chat_sessions`). | `200 ChatResponse` (menyertakan `session_id` untuk user login; `null` untuk guest). |
+| `GET` | `/api/v1/chat/sessions` | Login | - | `200 { "items": [{ "id", "title", "updated_at", "created_at" }] }` milik `user_id` saat ini, urut `updated_at DESC`. |
+| `GET` | `/api/v1/chat/sessions/:id` | Pemilik `user_id` | - | `200 { "id", "title", "messages": [...], "updated_at" }`. `404` bila bukan milik user. |
+| `DELETE` | `/api/v1/chat/sessions/:id` | Pemilik `user_id` | - | `200 { "ok": true }`. Menghapus riwayat sesi milik user. |
 
 **Bentuk `ChatResponse`:**
 ```json
@@ -143,20 +147,30 @@ Dokumen ini adalah acuan serah-terima tunggal bagi pengembang backend `apps/api`
 | `PATCH` | `/api/v1/admin/competitions/:id` | `{ "status"?: "draft\|published\|rejected\|archived", "title"?: "...", "organizer"?: "...", "eligibility"?: "...", "eligibility_quote"?: "...", "campus_eligible"?: bool, "deadline_at"?: "ISO-8601", "registration_url"?: "...", "guidebook_url"?: "..." }` | `200 { "item": CompetitionAdminRecord, "broadcast_queued": bool }`. Saat transisi ke `published`, wajib lolos CHECK constraint SQL dan antrekan `whatsapp_broadcasts` (hormati `WA_REQUIRE_APPROVAL`). |
 | `GET` | `/api/v1/admin/jobs` | `?status=draft\|published\|archived&platform=...&kind=job\|internship&q=...` | `200 { "items": JobAdminRecord[] }` |
 | `PATCH` | `/api/v1/admin/jobs/:id` | `{ "status": "draft\|published\|archived" }` | `200 { "item": JobAdminRecord }` |
-| `POST` | `/api/v1/admin/crawler/run` | `{ "target": "all\|job\|competition", "source": "string \| null", "limit": 10, "keywords": ["string"]? }` | `200 CrawlRunSummary` (memanggil `campusgrow_engine.crawler.pipeline.run_crawler`). Jika lock sibuk (`crawler_lock_busy`), kembalikan `409 CRAWLER_BUSY`. |
+| `POST` | `/api/v1/admin/crawler/run` | `{ "target": "all\|job\|competition", "source": "string \| null", "limit": 10, "keywords": ["string"]? }` | `200 CrawlRunSummary` (trigger sinkron/alias cepat ke `run_crawler`). Jika lock sibuk (`crawler_lock_busy`), kembalikan `409 CRAWLER_BUSY`. |
 | `GET` | `/api/v1/admin/sources` | - | `200 { "items": CrawlSourceAdminRecord[] }` *(hanya boolean `cookie_configured`, **jangan pernah** kirim isi cookie).* |
 | `PATCH` | `/api/v1/admin/sources/:id` | `{ "is_enabled"?: bool, "base_url"?: "string" }` | `200 { "item": CrawlSourceAdminRecord }`. Mengaktifkan/menonaktifkan sumber (termasuk `linkedin`, `jobstreet`, `wellfound`, `remotive`, `ddg-lomba-free`). |
-| `GET/POST/PUT/DELETE` | `/api/v1/admin/crawler/schedulers` *(planned)* | Jadwal crawl (`is_enabled`, interval/cron, `source_id`) | Pola *sleep-by-default* berbasis DB (`FOR UPDATE SKIP LOCKED`, tanpa Redis) agar Playwright hanya berjalan saat jatuh tempo. |
-| `GET` | `/api/v1/admin/crawler/jobs` *(planned)* | `?status=pending\|running\|completed\|failed\|cancelled` | Riwayat & antrean job crawler yang dijalankan 1 subprocess pada satu waktu. |
+| `GET` | `/api/v1/admin/crawler/schedulers` | - | `200 { "items": CrawlerSchedulerRecord[] }`. Daftar jadwal otomatis (*sleep-by-default*, `is_enabled`, `interval_minutes`, `next_run_at`, `last_run_at`). |
+| `POST` | `/api/v1/admin/crawler/schedulers` | `{ "name", "target_type": "job\|competition", "source_slug"?: "string", "keywords"?: string[], "limit_per_source"?: int, "interval_minutes": int, "is_enabled": bool }` | `201 { "item": CrawlerSchedulerRecord }`. |
+| `PUT` | `/api/v1/admin/crawler/schedulers/:id` | Sama seperti `POST` | `200 { "item": CrawlerSchedulerRecord }`. Digunakan termasuk untuk toggle aktif ↔ sleep (`is_enabled`). |
+| `DELETE` | `/api/v1/admin/crawler/schedulers/:id` | - | `200 { "ok": true }`. |
+| `GET` | `/api/v1/admin/crawler/jobs` | `?status=pending\|running\|completed\|failed\|cancelled&target_type=job\|competition` | `200 { "items": CrawlJobRecord[] }`. Antrean & riwayat job crawler (termasuk `progress_done`, `progress_total`, `summary_json`, `error`). |
+| `GET` | `/api/v1/admin/crawler/jobs/:id` | - | `200 { "item": CrawlJobRecord }`. |
+| `POST` | `/api/v1/admin/crawler/jobs` | `{ "name"?: "string", "target_type": "job\|competition", "source_slug"?: "string", "keywords"?: string[], "limit_per_source"?: int }` | `201 { "item": CrawlJobRecord }` (`status='pending'`, segera diambil subprocess worker 1 job sekaligus). |
+| `POST` | `/api/v1/admin/crawler/jobs/:id/cancel` | - | `200 { "item": CrawlJobRecord }`. Jika `pending` langsung `cancelled`; jika `running` set `cancel_requested=true` agar subprocess menutup Playwright & berhenti bersih. |
+| `POST` | `/api/v1/admin/crawler/jobs/:id/rerun` | - | `201 { "item": CrawlJobRecord }`. Membuat job `pending` baru dengan parameter sama seperti job `:id`. |
+| `GET` | `/api/v1/admin/crawler/seen-urls` | `?decision=all\|needs_review\|rejected&q=...&limit=50` | `200 { "items": CrawlSeenUrlRecord[] }` untuk panel Log Audit di tab `Job Crawler & Log`. |
 | `GET` | `/api/v1/admin/broadcasts` | `?status=queued\|sending\|sent\|failed\|skipped` | `200 { "items": BroadcastRecord[] }` |
 | `POST` | `/api/v1/admin/broadcasts/:id/mark-sent` | - | `200 { "item": BroadcastRecord }` (`status='sent'`, `sent_at=now()`, `sent_by=admin.id`). |
 | `POST` | `/api/v1/admin/broadcasts/:id/retry` | - | `200 { "item": BroadcastRecord }` (kembalikan `failed` → `queued` setelah cek duplikasi). |
 | `GET` | `/api/v1/admin/stakeholders` | `?is_active=true\|false` | `200 { "items": StakeholderAdminRecord[] }` |
-| `PATCH` | `/api/v1/admin/stakeholders/:id` | `{ "is_active": bool }` | `200 { "item": StakeholderAdminRecord }` |
-| `GET` | `/api/v1/admin/settings/llm` *(planned)* | - | `200 { "base_url", "model", "api_key_configured": bool, "api_key_hint": "...abcd \| null", "source": "db \| env" }`. **Dilarang** mengembalikan API key asli. |
-| `PUT` | `/api/v1/admin/settings/llm` *(planned)* | `{ "base_url": "string", "model": "string", "api_key"?: "string" }` | Enkripsi `api_key` dengan `Fernet(CONFIG_ENCRYPTION_KEY)` lalu simpan ke tabel `llm_settings` (jangan pernah menulis file `.env`). Fallback ke `.env` bila belum diset di DB. |
-| `POST` | `/api/v1/admin/settings/llm/test` *(planned)* | - | Kirim 1 ping kecil ke provider aktif untuk validasi key/model (`200 ok` atau error `401`/`429`/`502`). |
-| `GET` | `/api/v1/admin/usage/llm` *(planned)* | `?days=30` | Ringkasan pemakaian token dari `llm_usage_logs` (total hari ini, bulan ini, per `feature`, dan error API terakhir). Catatan: memantau pemakaian dari sisi aplikasi, bukan sisa saldo asli provider. |
+| `PATCH` | `/api/v1/admin/stakeholders/:id` | `{ "is_active": bool }` | `200 { "item": StakeholderAdminRecord }` (approve atau nonaktifkan). |
+| `DELETE` | `/api/v1/admin/stakeholders/:id` | - | `200 { "ok": true }`. Menolak & menghapus akun stakeholder yang masih pending (`is_active=false`). |
+| `GET` | `/api/v1/admin/settings` | - | `200 SystemSettingsResponse` (`llm_base_url`, `llm_model`, `llm_api_key_configured`, `llm_api_key_hint`, `llm_timeout_seconds`, `auto_publish_threshold`, `wa_require_approval`, `wa_delivery_mode`, `crawler_max_items_per_run`, `source: "db \| env"`). **Dilarang** mengembalikan API key asli. |
+| `PUT` | `/api/v1/admin/settings` | Partial/full field `SystemSettings` (+ opsional `llm_api_key` plain baru untuk diganti) | `200 SystemSettingsResponse`. Enkripsi `llm_api_key` dengan `Fernet(CONFIG_ENCRYPTION_KEY)` lalu simpan ke `system_settings` (jangan pernah menulis file `.env`). |
+| `POST` | `/api/v1/admin/settings/reset` | - | `200 SystemSettingsResponse`. Hapus override DB agar kembali ke nilai default `.env`. |
+| `POST` | `/api/v1/admin/settings/llm/test` | - | `200 { "ok": true, "latency_ms": 240, "model": "..." }` (atau error `401`/`429`/`502`). |
+| `GET` | `/api/v1/admin/usage/llm` | `?days=30` | `200 { "today_tokens": int, "month_tokens": int, "by_feature": [...], "last_error": { "status", "message", "at" } \| null }` dari `llm_usage_logs`. Catatan: memantau pemakaian dari sisi aplikasi, bukan sisa saldo asli provider. |
 
 **Bentuk `CrawlSourceAdminRecord`:**
 ```json
@@ -219,8 +233,9 @@ Dokumen ini adalah acuan serah-terima tunggal bagi pengembang backend `apps/api`
 
 ## 5. Catatan Penyesuaian untuk `apps/web/src/lib/api/types.ts`
 
-Saat mengintegrasikan `NEXT_PUBLIC_API_MODE=live`, sesuaikan 3 hal kecil ini di frontend agar cocok 100% dengan backend kanonis:
-1. `RegisterCampusPayload.campus_id` → kirim sebagai `academic_id`.
+Saat mengintegrasikan `NEXT_PUBLIC_API_MODE=live`, sesuaikan poin-poin ini di frontend agar cocok 100% dengan backend kanonis:
+1. `RegisterCampusPayload.campus_id` → kirim sebagai `academic_id`, dan ubah validasi password di `apps/web/src/app/register/page.tsx` dari `< 6` menjadi **`< 8` karakter** agar selaras dengan backend.
 2. `AuthUser.display_name` / `initials` → turunkan di sisi UI dari `user.full_name`.
 3. Profil `student` / `lecturer` → gunakan `profile_items`, `whatsapp_contact`, dan `show_whatsapp_to_public`.
-4. `CrawlSourceRecord` → tambah opsional `auth_required?: boolean` dan `cookie_configured?: boolean`, serta `'playwright'` di union `adapter_type`.
+4. `CrawlSourceRecord` → tambah `auth_required?: boolean`, `cookie_configured?: boolean`, serta `'playwright'` di union `adapter_type`, lalu tampilkan daftar portal + toggle jadwal *sleep-by-default* di `admin-crawler-tab.tsx`.
+5. `admin-settings-tab.tsx` → sambungkan ke `GET/PUT /api/v1/admin/settings`, `POST /api/v1/admin/settings/reset`, `POST /api/v1/admin/settings/llm/test`, dan tambahkan 1 kartu ringkas **Pemakaian Token LLM** (`GET /api/v1/admin/usage/llm`). Hapus label `UI Extension` setelah terhubung live.
