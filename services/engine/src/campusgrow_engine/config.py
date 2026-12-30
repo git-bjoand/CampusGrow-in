@@ -3,6 +3,7 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _ENGINE_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = Path(__file__).resolve().parents[4]
 
 
 class EngineSettings(BaseSettings):
@@ -52,7 +53,7 @@ class EngineSettings(BaseSettings):
     wa_require_approval: bool = False
     wa_group_id: str = ""
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=(_REPO_ROOT / ".env", ".env"), extra="ignore")
 
     def storage_state_path_for(self, platform: str) -> Path | None:
         key = platform.strip().lower()

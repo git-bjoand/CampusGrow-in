@@ -23,6 +23,7 @@ def open_pool(database_url: str | None = None) -> ConnectionPool:
         max_size=5,
         kwargs={"autocommit": False},
         configure=_configure_connection,
+        check=ConnectionPool.check_connection,
         open=True,
     )
 
